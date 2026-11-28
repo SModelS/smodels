@@ -339,6 +339,7 @@ class SpeyRetriever:
 
         try:
             stat_wrapper = get_backend("root.roofit")
+            # stat_wrapper = get_backend("root.cms-combine")
         except Exception as e:
             data.cleanup()
             raise SModelSError(
@@ -348,6 +349,8 @@ class SpeyRetriever:
 
         analysis = dataset.globalInfo.id
         try:
+            #print (f"qqqq @@@" )
+            #import sys, IPython; IPython.embed( colors = "neutral" ); sys.exit()
             speyModel = stat_wrapper( workspace = data.rootFile,
                                       signal_yields = data.signal_yields,
                                       analysis = analysis )
