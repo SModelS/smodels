@@ -7,14 +7,16 @@
 """
 
 from smodels.base.physicsUnits import TeV, fb, UnitXSec
-from smodels.experiment.datasetObj import CombinedDataSet
+from smodels.experiment.datasetObj import CombinedDataSet,DataSet
 from smodels.experiment.databaseObj import Database
+from smodels.decomposition.theorySMS import TheorySMS
 from smodels.matching.exceptions import SModelSMatcherError as SModelSError
 from smodels.statistics.basicStats import observed, apriori, NllEvalType
 from smodels.matching import clusterTools
 from smodels.base.smodelsLogging import logger
 from smodels.tools.caching import roundCache,lru_cache
 from typing import Union, Dict, Callable, Optional, List, Any
+from smodels.statistics.statsTools import StatsComputer
 import numpy as np
 
 # number of digits for rounding the mu argument when computing likelihoods
@@ -23,6 +25,60 @@ mu_digits = 8
 __all__ = [ "TheoryPrediction", "theoryPredictionsFor",
             "TheoryPredictionsCombiner" ]
 
+class DataSetPrediction(object):
+    """
+    An instance of this class represents the theory prediction
+    for a single dataset.
+    """
+
+    def __init__(self, dataset : DataSet, smsList : List[TheorySMS], 
+                 averageSMS : Optional[TheorySMS] = None):
+        """
+        Initialize the DataSetPrediction object.
+
+        :param dataset: an instance of DataSet
+        :param smsList: a list of TheorySMS instances
+        :param averageSMS: an instance of TheorySMS representing the average SMS for the dataset
+        """
+        self.dataset = dataset
+        self.txnames = []
+        self.averageSMS = averageSMS
+        self.smsList = smsList[:]        
+        for sms in self.smsList:
+            if sms.txname not in dataset.txnames:
+                raise SModelSError(f"Txname {sms.txname} is not present in the dataset.")
+            self.txnames.append(sms.txname)
+        self.xsection = self.computeXSection()
+
+    def computeXSection(self):
+        """
+        Compute the total cross-section for the dataset prediction,
+        which corresponds to the sum of the contributions of the SMS in self.smsList.
+        """
+    
+        xsection = 0*fb
+        # Adds the contributions of all txnames
+        # (for an UL result there will be a single txname)
+        for tx in self.txnames:
+            # Filter the SMS
+            smsList = [sms for sms in self.smsList
+                        if sms.txname is tx]
+            # Build dictionary needed for evaluation:
+            xsection += tx.evalConstraintFor(smsList)
+
+        return xsection
+
+    def computeNsig(self) -> float:
+        """
+        Compute the total number of signal events for the dataset prediction,
+        which corresponds to the sum of the contributions of the SMS in self.smsList
+        times the integrated luminosity of the dataset.
+        """
+
+        nsig = self.computeXSection()*self.dataset.getLumi()
+
+        return float(nsig.asNumber())
+
 
 class TheoryPrediction(object):
     """
@@ -30,27 +86,39 @@ class TheoryPrediction(object):
     for an analysis.
     """
 
-    def __init__(self, deltas_rel : Union[None,float] = None):
+    def __init__(self, datasetPredictions : Union[None,List[DataSetPrediction]]):
         """
         Initialize the theory prediction object. deltas_rel is meant to be a
         constant.
 
-        :param deltas_rel: relative uncertainty in signal (float).
-                           Default value is 20%.
+        :param datasetPredictions: list of dataset predictions (List[DataSetPrediction]).
         """
-        self.analysis = None
-        self.xsection = None
-        self.conditions = None
-        self.mass = None
-        self.totalwidth = None
-        self.dataset = None
-        self.txnames = []
-        self.smsList = []
-        if deltas_rel is None:
-            from smodels.base.runtime import _deltas_rel_default
-            deltas_rel = _deltas_rel_default
-        self.deltas_rel = deltas_rel
-        self._statsComputer = None
+
+        self.datasetPredictions = datasetPredictions
+        self.statsComputer = None
+        self._xsection = None
+        self._conditions = None
+
+        if self.datasetPredictions:
+            if len(self.datasetPredictions) == 1:
+                self.dataset = self.datasetPredictions[0].dataset
+            else:
+                self.dataset= CombinedDataSet([dp.dataset for dp in self.datasetPredictions])
+
+            self.txnames = set([])
+            self.smsList = []
+            avgSMSlist = []
+            for dp in self.datasetPredictions:
+                self.txnames.update(dp.txnames)
+                self.smsList += dp.smsList
+                avgSMSlist.append(dp.averageSMS)
+            uniqueSMS = all(avgSMSlist[0] == avgSMS for avgSMS in avgSMSlist[1:])
+            # If so, keep it in the theoryPrediction, otherwise set to None
+            if uniqueSMS:
+                avgSMS = avgSMSlist[0]
+            else:
+                avgSMS = None
+            self.avgSMS = avgSMS
 
     def experimentalId( self ) -> str:
         """
@@ -146,39 +214,17 @@ class TheoryPrediction(object):
     def xsection(self, value : Union[None,UnitXSec]):
         self._xsection = value
 
-    def _computeSMSXSection(self) -> UnitXSec:
+    @property
+    def conditions(self) -> Union[None,List[float]]:
         """
-        Compute the cross-section by summing the contributions
-        of the SMS from all txnames.
+        The conditions for the theory prediction.
+        For upper limit results it is computed directly from the SMS.
+        For efficiency map (single or combined signal regions) results
+        it is computed by the statsComputer.
         """
-
-        xsection = 0*fb
-        # Adds the contributions of all txnames
-        # (for an UL result there will be a single txname)
-        for tx in self.txnames:
-            # Filter the SMS
-            smsList = [sms for sms in self.smsList
-                        if sms.txname is tx]
-            # Build dictionary needed for evaluation:
-            xsection += tx.evalConstraintFor(smsList)
-
-        return xsection
-
-    def getSignalXSecDict(self) -> Dict[str,UnitXSec]:
-        """
-        Signal cross-sections (sigma*eff) for each signal region,
-        used to build the statistical model.
-
-        :returns: dictionary with the signal region IDs as keys
-                  and the corresponding cross-sections as values.
-        """
-
-        
-        if self.dataType() == "combined":
-            return {pred.dataId() : pred.xsection
-                    for pred in self.datasetPredictions}
-
-        return {self.dataId() : self._computeSMSXSection()}
+        if getattr(self, "_conditions", None) is None:
+            self.computeConditions()
+        return self._conditions
 
     def computeXSection(self):
         """
@@ -196,8 +242,11 @@ class TheoryPrediction(object):
 
         xsection = None
         statsComputer = self.statsComputer
+        # If a statsComputer has not been defined, sum over all
+        # dataset cross-sections
         if statsComputer is None or statsComputer == "N/A":
-            xsection = self._computeSMSXSection()
+            xsection = sum([dsPred.computeXSection() 
+                            for dsPred in self.datasetPredictions])
         else:
             xsection = statsComputer.getXSec()
 
@@ -223,16 +272,12 @@ class TheoryPrediction(object):
             allConditions += cond
 
         if not allConditions:
-            self.conditions = None
+            conditions = None
         else:
-            self.conditions = allConditions[:]
+            conditions = allConditions[:]
 
-    def totalXsection(self) -> UnitXSec:
-        """
-        Return the total cross-section for this theory prediction.
-        """
-        self.computeXSection()
-        return self.xsection
+        self._conditions = conditions
+
 
     def getmaxCondition(self) -> float:
         """
@@ -272,115 +317,6 @@ class TheoryPrediction(object):
 
         return txnamesWeightsDict
 
-    @property
-    def statsComputer(self) -> Any:
-        if self._statsComputer is None:
-            self.setStatsComputer()
-        return self._statsComputer
-
-    def setStatsComputer(self):
-        """
-        Creates and instance of StatsComputer depending on the
-        type of TheoryPrediction/dataset. In case it is not possible
-        to define a statistical computer (upper limit result or no expected
-        upper limits), set the computer to 'N/A'.
-        """
-        from smodels.statistics.statsTools import StatsComputer
-
-        statsComputer = StatsComputer.forTheoryPrediction(self)
-
-        if statsComputer is None:
-            self._statsComputer = "N/A"
-        else:
-            self._statsComputer = statsComputer
-
-    @lru_cache
-    def getUpperLimit( self, evaluationType : NllEvalType = observed,
-                       nSigma : int = 0, **kwargs ) -> UnitXSec:
-        """
-        Get the upper limit on sigma*eff.
-        For UL-type results, use the UL map. For EM-Type returns
-        the corresponding dataset (signal region) upper limit.
-        For combined results, returns the upper limit on the
-        total sigma*eff (for all signal regions/datasets).
-        :param evaluationType: one of: observed, apriori, aposteriori
-        :param nSigma: the upper limit for central value (0),
-        + 1 sigma, - 1 sigma, etc.
-        For error bands.
-        :return: upper limit (Unum object)
-        """
-
-        dataType = self.dataType()
-        if dataType == "upperLimit":
-            ul = self.dataset.getUpperLimitFor(
-                sms=self.avgSMS, txnames=self.txnames,
-                evaluationType=evaluationType,
-                nSigma = nSigma
-            )
-        elif dataType == "efficiencyMap" and nSigma == 0:
-            # For single SRs use the (published) upper limits from the database
-            ul = self.dataset.getSRUpperLimit(evaluationType=evaluationType)
-        else:
-            ul = self.statsComputer.getUpperLimit(
-                evaluationType = evaluationType,
-                nSigma = nSigma,
-                limit_on_xsec = True, **kwargs )
-        return ul
-
-    def getUpperLimitOnMu(self, evaluationType : NllEvalType = observed,
-            nSigma : int = 0, **kwargs ) -> Union[None,float]:
-        """
-        Get upper limit on signal strength multiplier, using the
-        theory prediction value and the corresponding upper limit
-        (i.e. mu_UL = upper limit/theory xsec)
-        :param evaluationType: one of: observed, apriori, aposteriori
-        :param nSigma: the upper limit for central value (0),
-        + 1 sigma, - 1 sigma, etc.
-        For error bands.
-        :returns: upper limit on signal strength multiplier mu
-        """
-        if "expected" in kwargs:
-            import warnings
-            warnings.warn ( "flag 'expected' in theoryPrediction.getRValue() renamed to evaluationType, please adapt!", DeprecationWarning, stacklevel=2 )
-            evaluationType = kwargs["expected"]
-            kwargs.pop ( "expected" )
-        for k,v in kwargs.items():
-            if k not in [ "pmSigma" ]:
-                logger.error ( f"unknown argument {k} in theoryPrediction.getUpperLimitOnMu()" )
-        upperLimit = self.getUpperLimit( evaluationType=evaluationType,
-                                         nSigma=nSigma, **kwargs )
-        xsec = self.totalXsection()
-        if xsec is None or upperLimit is None:
-            return None
-
-        muUL = (upperLimit/xsec).asNumber()
-
-        return muUL
-
-    @lru_cache
-    def getRValue( self, evaluationType : NllEvalType = observed,
-                   nSigma : int = 0, **kwargs ) -> Union[float,None]:
-        """
-        Get the r value = theory prediction / experimental upper limit
-
-        :param evaluationType: one of: observed, apriori, aposteriori
-        """
-        if "expected" in kwargs:
-            import warnings
-            warnings.warn ( "flag 'expected' in theoryPrediction.getRValue() renamed to evaluationType, please adapt!", DeprecationWarning, stacklevel=2 )
-            evaluationType = kwargs["expected"]
-            kwargs.pop ( "expected" )
-        for k,v in kwargs.items():
-            if k not in [ "pmSigma" ]:
-                logger.error ( f"unknown argument {k} in theoryPrediction.getRValue()" )
-        upperLimit = self.getUpperLimit(evaluationType, nSigma = nSigma, **kwargs )
-        if upperLimit is None or upperLimit.asNumber(fb) == 0.0:
-            r = None
-            return r
-        else:
-            r = (self.totalXsection()/upperLimit).asNumber()
-            return r
-
     def whenDefined( function : Callable ) -> Callable:
         """
         Returns the function whenever the statistical
@@ -389,10 +325,13 @@ class TheoryPrediction(object):
         """
 
         def wrapper(self, *args, **kwargs):
-            if self.statsComputer == 'N/A':
+            if self.statsComputer == 'N/A' or self.statsComputer is None:
                 return None
             else:
-                return function(self, *args, **kwargs)
+                try:
+                    return function(self, *args, **kwargs)
+                except Exception as e:
+                    return None
 
         return wrapper
 
@@ -629,7 +568,7 @@ class TheoryPredictionsCombiner(TheoryPrediction):
 
             deltas_rel = _deltas_rel_default
         self.deltas_rel = deltas_rel
-        self._statsComputer = None
+        self.statsComputer = StatsComputer.forAnalysisCombination(theoryPredictions, deltas_rel=deltas_rel)
 
     @classmethod
     def selectResultsFrom(cls, theoryPredictions : Union[List[TheoryPrediction],TheoryPredictionList],
@@ -831,7 +770,7 @@ def theoryPredictionsFor(database : Database, smsTopDict : Dict,
                 combinedRes = _getCombinedResultFor(dataSetResults, expResult,
                                                     deltas_rel)
                 if combinedRes is not None:
-                    dataSetResults.append(TheoryPredictionList([combinedRes]))
+                    dataSetResults.append(combinedRes) # Add the combined result to the list of results
             if not useBestDataset: #  Report all datasets
                 expResults = sum(dataSetResults)
             else:
@@ -942,8 +881,8 @@ def regionTypeOf ( region : Any ) -> Union[None,str]:
 
     return regionType
 
-def _getCombinedResultFor(dataSetResults: list, expResult: Any,
-        deltas_rel: Optional[float] = None) -> Optional[TheoryPrediction]:
+def _getCombinedResultFor(dataSetResults: List[TheoryPredictionList], expResult: Any,
+        deltas_rel: Optional[float] = None) -> Union[None,TheoryPredictionList]:
     """
     Compute the combined result for all datasets, if a statistical model is
     available. Return a TheoryPrediction object
@@ -959,9 +898,12 @@ def _getCombinedResultFor(dataSetResults: list, expResult: Any,
     """
 
     if len(dataSetResults) == 1:
-        return dataSetResults[0]
+        tpList = dataSetResults[0]
+        return tpList
     elif not expResult.hasStatsModel():
         return None
+
+    statsModels = expResult.globalInfo.statModels
 
     # Don't give combined result if all regions are CRs
     regionTypeDict = {}
@@ -972,42 +914,43 @@ def _getCombinedResultFor(dataSetResults: list, expResult: Any,
     if all(regionType != 'SR' for regionType in regionTypeDict.values()):
         return None
 
-    txnameList = []
-    smsList = []
     datasetPredictions = []
-    avgSMSlist = []
     for predList in dataSetResults:
         if len(predList) != 1:
             raise SModelSError("Results with multiple datasets should have a single theory prediction (EM-type)!")
         pred = predList[0]
-        datasetPredictions.append(pred)
-        txnameList += pred.txnames
-        smsList += pred.smsList
-        avgSMSlist.append(pred.avgSMS)
+        if len(pred.datasetPredictions) != 1:
+            raise SModelSError("A theory prediction should contain a single dataset!")
+        dsPred = pred.datasetPredictions[0]
+        datasetPredictions.append(dsPred)
 
-    txnameList = list(set(txnameList))
 
-    # Check if all avgSMS are the same:
-    uniqueSMS = all(avgSMSlist[0] == avgSMS for avgSMS in avgSMSlist[1:])
-    # If so, keep it in the theoryPrediction, otherwise set to None
-    if uniqueSMS:
-        avgSMS = avgSMSlist[0]
-    else:
-        avgSMS = None
+    theoryPrediction = TheoryPrediction(datasetPredictions)
+    theoryPrediction.statsComputer = getStatsComputerFor(datasetPredictions,
+                                                         statsModels=statsModels,
+                                                         deltas_rel=deltas_rel)
 
-    # Create a combinedDataSet object:
-    combinedDataset = CombinedDataSet(expResult)
-    # Create a theory preidction object for the combined datasets:
-    theoryPrediction = TheoryPrediction(deltas_rel)
-    theoryPrediction.dataset = combinedDataset
-    theoryPrediction.txnames = txnameList
-    theoryPrediction.avgSMS = avgSMS
-    theoryPrediction.datasetPredictions = datasetPredictions
-    theoryPrediction.conditions = None
-    theoryPrediction.smsList = smsList
-    # (the cross-section is computed by the statsComputer on demand)
+    tpList = TheoryPredictionList([theoryPrediction])
+    return tpList
 
-    return theoryPrediction
+def getStatsComputerFor(datasetPredictions: List[DataSetPrediction],
+                         statsModels: Optional[Dict] = None,
+                         deltas_rel: Optional[float] = None) -> Union[StatsComputer, None]:
+    
+
+    """
+    Returns a StatsComputer object for the given list of DataSetPrediction objects.
+    If no statistical model is available, returns the statsComputer for a single bin or upper limit result (depending on the type of the dataset).
+    """
+
+
+
+
+    statsComputer = StatsComputer.forDataSetPredictions(datasetPredictions,
+                                                         statsModels,deltas_rel)
+
+    return statsComputer
+
 
 
 def _getBestResult(dataSetResults: list) -> Optional[TheoryPrediction]:
@@ -1121,18 +1064,17 @@ def _getDataSetPredictions(dataset: Any, smsMatch: dict,
 
     #  Collect results and evaluate conditions
     for cluster in clusters:
-        theoryPrediction = TheoryPrediction(deltas_rel)
-        theoryPrediction.dataset = dataset
-        theoryPrediction.txnames = cluster.txnames
-        theoryPrediction.smsList = cluster.smsList
-        theoryPrediction.avgSMS = cluster.averageSMS
+        datasetPredictions = [DataSetPrediction(dataset,cluster.smsList,
+                                                cluster.averageSMS)]
+        theoryPrediction = TheoryPrediction(datasetPredictions)
+        theoryPrediction.statsComputer = getStatsComputerFor(datasetPredictions,
+                                                             statsModels=None,
+                                                             deltas_rel=deltas_rel)
         # Skip results with too small (invisible) cross-sections
         # (use the SMS cross-section, to avoid building the
         # statistical model for discarded predictions)
-        if theoryPrediction._computeSMSXSection() < 1e-6*fb:
+        if theoryPrediction.xsection < 1e-6*fb:
             continue
-        # Compute conditions:
-        theoryPrediction.computeConditions()
 
         predictionList._theoryPredictions.append(theoryPrediction)
 

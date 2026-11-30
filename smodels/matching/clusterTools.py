@@ -308,7 +308,7 @@ def clusterSMS(smsList: list[TheorySMS], maxDist: float, dataset: Union[DataSet,
     if dataset.getType() == 'upperLimit':  # Group according to upper limit values
         clusters = doCluster(smsUnique, dataset, maxDist)
     elif dataset.getType() == 'efficiencyMap':  # Group all SMS together
-        cluster = SMSCluster(smsUnique)
+        cluster = SMSCluster(smsUnique,dataset)
         clusters = [cluster]
 
     for cluster in clusters:

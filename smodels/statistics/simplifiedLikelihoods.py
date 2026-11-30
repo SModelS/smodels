@@ -1084,6 +1084,14 @@ class SLUpperLimitComputer:
         For error bands.
         :returns: upper limit on the signal strength multiplier mu
         """
+
+        if nSigma == 0:
+            if evaluationType == observed and self.data.upperLimit is not None:
+                return self.data.upperLimit/self.getTotalXSec()
+                
+            if evaluationType != observed and self.data.expectedUpperLimit is not None:
+                return self.data.expectedUpperLimit/self.getTotalXSec()
+            
         if "pmSigma" in kwargs: #  and kwargs["pmSigma"] == 0:
             kwargs.pop ( "pmSigma" )
         if len ( kwargs ) > 0:
