@@ -319,13 +319,6 @@ class StatsComputer:
                 if computer is not None:
                     computers.append(computer)
 
-        elif dataType == "efficiencyMap":
-            dataset = theoryPrediction.dataset
-            nsigDict = {dataset.getID() : (theoryPrediction.xsection * dataset.getLumi()).asNumber()}
-            computer = CompRetriever.forSingleBin(regionSet=theoryPrediction.dataset.getID(),dataset=theoryPrediction.dataset,
-                                                nsigDict=nsigDict)
-            computers.append(computer)
-
         elif dataType == "combined" and tpType == "TheoryPredictionsCombiner":
            # First make sure all theory predictions in the combiner have well-defined stats models
             if all(tp.statsComputer != 'N/A' for tp in theoryPrediction.theoryPredictions):
@@ -333,13 +326,25 @@ class StatsComputer:
                                                             theoryPrediction.deltas_rel)
                 computers.append(computer)
 
-        elif dataType == "combined" and tpType == "TheoryPrediction":
+        elif dataType in [ "efficiencyMap", "combined" ] and tpType == "TheoryPrediction":
+            # Single signal region or combination of signal regions:
+            # both are built from the signal yields in each signal region
             dataset = theoryPrediction.dataset
-            srNsigDictAll = { p.dataset.getID() : \
-                (p.xsection*dataset.getLumi()).asNumber() \
-                for p in theoryPrediction.datasetPredictions }
+            lumi = dataset.getLumi()
+            srNsigDictAll = { sr : (xsec*lumi).asNumber() for sr,xsec in \
+                              theoryPrediction.getSignalXSecDict().items() }
 
-            for regionSet,modelList in dataset.globalInfo.statModels.items():
+            if dataType == "efficiencyMap":
+                computers.append(CompRetriever.forSingleBin(regionSet=dataset.getID(),
+                                                    dataset=dataset,
+                                                    nsigDict=srNsigDictAll,
+                                                    deltas_rel=theoryPrediction.deltas_rel,
+                                                    lumi=lumi))
+
+            regionSets = {}
+            if dataType == "combined":
+                regionSets = dataset.globalInfo.statModels
+            for regionSet,modelList in regionSets.items():
                 if regionSet not in dataset.globalInfo.regionSets:
                     logger.error(f"A statistical model has been defined for {regionSet}, but it has not been found in regionSets")
                     raise ValueError(f"A statistical model has been defined for {regionSet}, but it has not been found in regionSets")
@@ -518,21 +523,16 @@ class StatsComputer:
                 most_sensitive_computer = computer
         return most_sensitive_computer
 
-    def getTotalXSec ( self ) -> UnitXSec:
-        """ get the total yield, summing over all computers """
-        ret = 0.*fb
-        for computer in self.subComputers:
-            add = computer.getTotalXSec()
-            ret += add
-        return ret
-
     def getXSec ( self ) -> UnitXSec:
-            """ get the total yield for the most sensitive model """
-            ret = 0.*fb
+        """ get the total signal cross-section for the most sensitive model """
+        if len(self.subComputers) == 1:
+            # no need to compute upper limits to select the model
+            msm = self.subComputers[0]
+        else:
             msm = self.getMostSensitiveModel()
-            if msm is not None:
-                ret = msm.getTotalXSec()
-            return ret
+        if msm is None:
+            return 0.*fb
+        return msm.getTotalXSec()
 
     def getUpperLimit ( self, evaluationType : NllEvalType,
            limit_on_xsec : bool = False,

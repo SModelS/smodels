@@ -68,7 +68,7 @@ class TheoryPrediction(object):
             return f"{anaId}:{dtype}"
 
         elif dtype == "combined":
-            sc0 = self._statsComputer.getMostSensitiveModel()
+            sc0 = self.statsComputer.getMostSensitiveModel()
             if sc0 is None:
                 dsId = self.dataId()
                 logger.debug( f"sc0=None in {anaId} dsId: {dsId}" )
@@ -130,14 +130,27 @@ class TheoryPrediction(object):
         return str(type(self).__name__)
 
 
-    def computeXSection(self):
+    @property
+    def xsection(self) -> Union[None,UnitXSec]:
         """
-        Compute the total cross-section for the theory prediction
-        by summing the contributions from all txnames.
+        The (fiducial) signal cross-section of the theory prediction.
+        For upper limit results it is computed directly from the SMS.
+        For efficiency map (single or combined signal regions) results
+        it is computed by the statsComputer.
         """
+        if getattr(self, "_xsection", None) is None:
+            self.computeXSection()
+        return self._xsection
 
-        if type(self.xsection) != type(None):
-            return
+    @xsection.setter
+    def xsection(self, value : Union[None,UnitXSec]):
+        self._xsection = value
+
+    def _computeSMSXSection(self) -> UnitXSec:
+        """
+        Compute the cross-section by summing the contributions
+        of the SMS from all txnames.
+        """
 
         xsection = 0*fb
         # Adds the contributions of all txnames
@@ -149,7 +162,46 @@ class TheoryPrediction(object):
             # Build dictionary needed for evaluation:
             xsection += tx.evalConstraintFor(smsList)
 
-        self.xsection = xsection
+        return xsection
+
+    def getSignalXSecDict(self) -> Dict[str,UnitXSec]:
+        """
+        Signal cross-sections (sigma*eff) for each signal region,
+        used to build the statistical model.
+
+        :returns: dictionary with the signal region IDs as keys
+                  and the corresponding cross-sections as values.
+        """
+
+        
+        if self.dataType() == "combined":
+            return {pred.dataId() : pred.xsection
+                    for pred in self.datasetPredictions}
+
+        return {self.dataId() : self._computeSMSXSection()}
+
+    def computeXSection(self):
+        """
+        Compute the total cross-section for the theory prediction.
+        If a statsComputer is available (i.e. for EM results), 
+        it is used to compute the cross-section.
+        For UL results, where not statsComputer is available, 
+        the cross-section is computed by summing the contributions
+        of the SMS in self.SMSlist.
+        """
+
+        # If already computed, do nothing
+        if getattr(self, "_xsection", None) is not None:
+            return
+
+        xsection = None
+        statsComputer = self.statsComputer
+        if statsComputer is None or statsComputer == "N/A":
+            xsection = self._computeSMSXSection()
+        else:
+            xsection = statsComputer.getXSec()
+
+        self._xsection = xsection
 
     def computeConditions(self):
         """
@@ -258,16 +310,17 @@ class TheoryPrediction(object):
         :return: upper limit (Unum object)
         """
 
-        if self.dataType() == "efficiencyMap":
-            ul = self.dataset.getSRUpperLimit(evaluationType=evaluationType,
-                    nSigma = nSigma )
-        if self.dataType() == "upperLimit":
+        dataType = self.dataType()
+        if dataType == "upperLimit":
             ul = self.dataset.getUpperLimitFor(
                 sms=self.avgSMS, txnames=self.txnames,
                 evaluationType=evaluationType,
                 nSigma = nSigma
             )
-        if self.dataType() == "combined":
+        elif dataType == "efficiencyMap" and nSigma == 0:
+            # For single SRs use the (published) upper limits from the database
+            ul = self.dataset.getSRUpperLimit(evaluationType=evaluationType)
+        else:
             ul = self.statsComputer.getUpperLimit(
                 evaluationType = evaluationType,
                 nSigma = nSigma,
@@ -763,7 +816,8 @@ def theoryPredictionsFor(database : Database, smsTopDict : Dict,
         dataSetResults = []
         #  Compute predictions for each data set (for UL analyses there is one single set)
         for dataset in expResult.datasets:
-            predList = _getDataSetPredictions(dataset, smsMatch, expSMSDict, maxMassDist)
+            predList = _getDataSetPredictions(dataset, smsMatch, expSMSDict,
+                                              maxMassDist, deltas_rel)
             if predList:
                 dataSetResults.append(predList)
         if not dataSetResults:  # no results at all?
@@ -774,7 +828,8 @@ def theoryPredictionsFor(database : Database, smsTopDict : Dict,
             expResults = dataSetResults[0]
         else:
             if combinedResults: # Include combination
-                combinedRes = _getCombinedResultFor(dataSetResults, expResult)
+                combinedRes = _getCombinedResultFor(dataSetResults, expResult,
+                                                    deltas_rel)
                 if combinedRes is not None:
                     dataSetResults.append(TheoryPredictionList([combinedRes]))
             if not useBestDataset: #  Report all datasets
@@ -887,37 +942,8 @@ def regionTypeOf ( region : Any ) -> Union[None,str]:
 
     return regionType
 
-def _isDatasetInCombination ( dataset : Any, expResult : Any ) -> bool:
-    """
-    Is a given dataset mentioned in the combination?
-    we are allowing datasets in an expResult that is not mentioned
-    in the combination of that result.
-    :returns: true if its in, false if it is not in,
-    None if there is no combination
-    """
-    assert hasattr ( dataset, "dataInfo" ), \
-        "why does the dataset here not have a dataInfo?"
-    dataId = dataset.getID()
-    if hasattr ( expResult.globalInfo, "regionMappings" ) and \
-            not hasattr ( expResult.globalInfo, "regionSets" ):
-        raise SModelSError ( f"{expResult.globalInfo.id} has regionMappings but no regionSets" )
-
-    for regionSetName in expResult.globalInfo.statModels.keys():
-        # List of labels for the signal regions
-        regionList = expResult.globalInfo.regionSets[regionSetName]
-        for region in regionList:
-            if hasattr ( expResult.globalInfo, "regionMappings" ):
-                regionDict = expResult.globalInfo.regionMappings[region]
-                # dictionary mapping the label to the smodels, pyhf,... names
-                name = regionDict['smodels']
-            else:
-                name = region
-            if dataId == name:
-                return True
-    return False
-
-def _getCombinedResultFor(dataSetResults: list, expResult: Any) -> \
-        Optional[TheoryPrediction]:
+def _getCombinedResultFor(dataSetResults: list, expResult: Any,
+        deltas_rel: Optional[float] = None) -> Optional[TheoryPrediction]:
     """
     Compute the combined result for all datasets, if a statistical model is
     available. Return a TheoryPrediction object
@@ -927,6 +953,7 @@ def _getCombinedResultFor(dataSetResults: list, expResult: Any) -> \
     :param datasetPredictions: List of TheoryPrediction objects
     for each signal region
     :param expResult: ExpResult object corresponding to the experimental result
+    :param deltas_rel: relative uncertainty in signal (float)
 
     :return: TheoryPrediction object
     """
@@ -938,7 +965,6 @@ def _getCombinedResultFor(dataSetResults: list, expResult: Any) -> \
 
     # Don't give combined result if all regions are CRs
     regionTypeDict = {}
-    globalInfo = expResult.globalInfo
     for predList in dataSetResults:
         for tpred in predList:
             regionTypeDict[tpred.dataId()] = regionTypeOf(tpred.dataset)
@@ -948,7 +974,6 @@ def _getCombinedResultFor(dataSetResults: list, expResult: Any) -> \
 
     txnameList = []
     smsList = []
-    totalXsec = None
     datasetPredictions = []
     avgSMSlist = []
     for predList in dataSetResults:
@@ -959,12 +984,6 @@ def _getCombinedResultFor(dataSetResults: list, expResult: Any) -> \
         txnameList += pred.txnames
         smsList += pred.smsList
         avgSMSlist.append(pred.avgSMS)
-        if not _isDatasetInCombination ( pred.dataset, expResult ):
-            continue
-        if totalXsec is None:
-            totalXsec = pred.xsection
-        else:
-            totalXsec += pred.xsection
 
     txnameList = list(set(txnameList))
 
@@ -979,14 +998,14 @@ def _getCombinedResultFor(dataSetResults: list, expResult: Any) -> \
     # Create a combinedDataSet object:
     combinedDataset = CombinedDataSet(expResult)
     # Create a theory preidction object for the combined datasets:
-    theoryPrediction = TheoryPrediction()
+    theoryPrediction = TheoryPrediction(deltas_rel)
     theoryPrediction.dataset = combinedDataset
     theoryPrediction.txnames = txnameList
     theoryPrediction.avgSMS = avgSMS
-    theoryPrediction.xsection = totalXsec
     theoryPrediction.datasetPredictions = datasetPredictions
     theoryPrediction.conditions = None
     theoryPrediction.smsList = smsList
+    # (the cross-section is computed by the statsComputer on demand)
 
     return theoryPrediction
 
@@ -1107,11 +1126,12 @@ def _getDataSetPredictions(dataset: Any, smsMatch: dict,
         theoryPrediction.txnames = cluster.txnames
         theoryPrediction.smsList = cluster.smsList
         theoryPrediction.avgSMS = cluster.averageSMS
-        # Compute relevant cross-section and conditions:
-        theoryPrediction.computeXSection()
         # Skip results with too small (invisible) cross-sections
-        if theoryPrediction.xsection < 1e-6*fb:
+        # (use the SMS cross-section, to avoid building the
+        # statistical model for discarded predictions)
+        if theoryPrediction._computeSMSXSection() < 1e-6*fb:
             continue
+        # Compute conditions:
         theoryPrediction.computeConditions()
 
         predictionList._theoryPredictions.append(theoryPrediction)
