@@ -157,7 +157,7 @@ class NNUpperLimitComputer:
         from hep_olll.nnAdapter import NNAdapter
         self.adaptor = NNAdapter ( onnxb, onnxfilename,
              session_options = session_options,
-             validate_metadata = True )
+             validate_metadata = False )
 
         # del self.data.globalInfo.onnxes # we wont need that, thank you
         self.lumi = lumi
