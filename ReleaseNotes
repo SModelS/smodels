@@ -7,7 +7,8 @@ Release v3.2.2, xxx
   * Phasing out getLlhds in favor of getNLLs
   * A "~" in database paths now expands to $HOME
   * Database, changed to NN model with signal uncertainties for ATLAS-SUSY-2018-16,
-    updated NN models for ATLAS-SUSY-2019-09, ATLAS-SUSY-2019-08, ATLAS-SUSY-2018-04
+    updated NN models for ATLAS-SUSY-2019-09, ATLAS-SUSY-2019-08, 
+                          ATLAS-SUSY-2018-04, ATLAS-SUSY-2018-32
   * NNAdapter now imported from hep_olll (pypi)
   * Introduce model type "full_pyhf" in statModels
 
