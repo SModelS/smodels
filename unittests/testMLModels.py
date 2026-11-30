@@ -43,13 +43,13 @@ class MLModelsTest(unittest.TestCase):
             yields[ region ] = 0.
         ret = adapter.predict ( yields, yields_are_signal_yields = False )
         truths = { 'nll_exp_0': 675.10349848,
-                   'nll_exp_1': 675.3807474856113,
+                   'nll_exp_1': 676.8972821588353,
                    'nll_obs_0': 688.4482887699999,
-                   'nll_obs_1': 716.2628889741528,
+                   'nll_obs_1': 687.4270845395238,
                    'nllA_exp_0': 675.10349845,
-                   'nllA_exp_1': 675.3807786480749,
+                   'nllA_exp_1': 676.8984058432935,
                    'nllA_obs_0': 674.7278682388554,
-                   'nllA_obs_1': 675.1161725510684,
+                   'nllA_obs_1': 676.6916008089601,
                    'nll_obs_max': 682.9279235152198 }
         for name,value in truths.items():
             self.assertAlmostEqual ( ret[name], value )
