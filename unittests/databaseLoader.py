@@ -27,6 +27,6 @@ database = Database( dbpath)
 if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser()
-    parser.add_argument("--database", default=dbpath)
+    parser.add_argument("-d", "--database", default=dbpath)
     database = Database ( parser.parse_args().database )
     print ( database )
