@@ -376,7 +376,8 @@ class PyhfUpperLimitComputer:
     signal information in the 'data' instance of 'PyhfData'
     """
 
-    def __init__(self, data: PyhfData, cl : float =0.95, lumi : Optional[UnitLumi]= None ):
+    def __init__( self, data: PyhfData, cl : float =0.95,
+                  lumi : Optional[UnitLumi]= None ):
         """
 
         :param data: instance of 'PyhfData' holding the signals information
@@ -405,6 +406,8 @@ class PyhfUpperLimitComputer:
         self.data = data
         self.lumi = lumi
         self.name = data.jsonFileName
+        if type(data.globalInfo) != type(None):
+            self.name = f"{data.globalInfo.id}:{data.jsonFileName}"
         self.dataType = "pyhf"
         self.allowNegativeSignals = False
         self.nsignals = copy.deepcopy ( self.data.nsignals )
@@ -440,12 +443,30 @@ class PyhfUpperLimitComputer:
         observations = {}
         bgs = {}
         for obs in self.workspace["observations"]:
-            observations[obs["name"]]=sum(obs["data"])
-        for bg in self.workspace["channels"]:
-            bgs[bg["name"]]=0.
+            srname = obs["name"]
+            data = obs["data"]
+            if len(data)>1:
+                for i,d in enumerate(data):
+                    observations[ f"{srname}[{i}]" ] = d
+            else:
+                observations[ srname ]=sum(data) # has only one element
+        channels = self.workspace["channels"]
+        for bg in channels:
+            samples = bg["samples"]
             for sample in bg["samples"]:
-                if sample["name"]=="Bkg":
-                    bgs[ bg["name"] ] += sum ( sample["data"] )
+                if True: # sample["name"]=="Bkg":
+                    pyhfname = bg["name"]
+                    data = sample["data"]
+                    if len(data)>1:
+                        for i,d in enumerate(data):
+                            srname = f"{pyhfname}[{i}]"
+                            if not srname in bgs:
+                                bgs[srname]=0.
+                            bgs[ srname ] += d
+                    else:
+                        if not pyhfname in bgs:
+                            bgs[pyhfname]=0.
+                        bgs[pyhfname] += sum(data) # has only one element
         ## its important that we pick up the order from self.data.nsignals
         for regionName, signal in self.data.nsignals.items():
             region = self.data.globalInfo.regionMappings[regionName]
@@ -453,21 +474,14 @@ class PyhfUpperLimitComputer:
             region_type = region["type"]
             S = signal * poi_test
             if region_type == "CR":
+                if not pyhfname in observations:
+                    observations[pyhfname]=0.
                 S += observations[pyhfname]
             else:
+                if not pyhfname in bgs:
+                    bgs[pyhfname]=0.
                 S += bgs[pyhfname]
             yields[pyhfname] = S
-        """
-        for channel in channels:
-            name = channel["name"]
-            if name not in yields:
-                continue
-#            assert name in self.data.nsignals.keys(), f"{name} not in {self.data.nsignals.keys()}"
-            for sample in channel["samples"]:
-                if "data" in sample:
-                    yields[name]+=sample["data"][0]
-        import sys, IPython; IPython.embed( colors = "neutral" ); sys.exit()
-        """
         return list(yields.values())
 
     def getTotalXSec ( self ) -> UnitXSec:

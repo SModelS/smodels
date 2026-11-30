@@ -56,11 +56,11 @@ class CompRetriever:
         if regionSet not in dataset.globalInfo.statModels:
             raise SModelSError( f"{regionSet} not in statModels in {dataset.globalInfo.id}" )
         covs = dataset.globalInfo.cachedModels
-        type_n_models = dataset.globalInfo.statModels[regionSet]        
+        type_n_models = dataset.globalInfo.statModels[regionSet]
         mtype,covname = type_n_models[0] # get first statistical model
         if mtype != "sl":
             raise SModelSError(f"expected sl but got {mtype} for type of stats model in {dataset.globalInfo.id}")
-        
+
         srList = dataset.globalInfo.regionSets[regionSet]
         cov = covs[covname]
         if not isinstance(cov, list):
@@ -69,14 +69,14 @@ class CompRetriever:
         if len(cov) == 0:
             logger.error(f"covariance matrix has length {len(cov)} but regionSet {regionSet} has {len(srList)} signal regions in {dataset.globalInfo.id}")
             raise SModelSError(f"covariance matrix has length {len(cov)} but regionSet {regionSet} has {len(srList)} signal regions in {dataset.globalInfo.id}")
-        
+
         # Collect relevant data:
         nobs = []
         bg = []
         nsig = []
         third_momenta = []
         for sr in srList:
-            ds = dataset.getDataSet(sr)         
+            ds = dataset.getDataSet(sr)
             if ds is None:
                 raise SModelSError(f"SR {sr} defined in regionSet {regionSet} not found in dataset {dataset.globalInfo.id}")
             nobs.append(ds.dataInfo.observedN)
@@ -90,10 +90,11 @@ class CompRetriever:
                 logger.warning ( f"third momenta given for some but not all signal regions in {dataset.globalInfo.id}" )
             third_momenta = None
 
+        objName = f"{ds.globalInfo.id}:{covname}"
         data = SLData( nobs, bg, cov, third_moment=third_momenta,
                      nsignal = nsig,
                      deltas_rel = deltas_rel, lumi=dataset.getLumi(),
-                     name = covname )
+                     name = objName )
         likelihoodComputer = SLLikelihoodComputer ( data )
         computer = SLUpperLimitComputer ( likelihoodComputer )
         computer.dataType = "SL"
@@ -116,10 +117,11 @@ class CompRetriever:
         if regionSet != dataset.getID():
             logger.error ( f"regionSet {regionSet} does not match dataset id {dataset.getID()}" )
             raise SModelSError ( f"regionSet {regionSet} does not match dataset id {dataset.getID()}" )
+        modelname = f"{dataset.globalInfo.id}:{regionSet}"
         data = SLData( dataset.dataInfo.observedN, dataset.dataInfo.expectedBG,
                      dataset.dataInfo.bgError**2, deltas_rel = deltas_rel,
                      nsignal = list(nsigDict.values()), lumi = lumi,
-                     name = regionSet )
+                     name = modelname )
         likelihoodComputer = SLLikelihoodComputer ( data )
         computer = SLUpperLimitComputer ( likelihoodComputer )
         computer.dataType = "1bin"
@@ -359,7 +361,7 @@ class StatsComputer:
                 elif model_type == "onnx":
                     computers.append(CompRetriever.forNNs(regionSet=regionSet,dataset=dataset,
                                                     nsigDict=srNsigDict))
-                elif model_type == "pyhf":
+                elif model_type in [ "pyhf", "full_pyhf" ]:
                     computers.append(CompRetriever.forPyhf(regionSet=regionSet,dataset=dataset,
                                                     nsigDict=srNsigDict))
                 else:
@@ -472,14 +474,14 @@ class StatsComputer:
         the likelihoods must be evaluated.
         :param idx: index of subcomputer
         :param evaluationType: returns the observed/priori expected/posteriori expected likelihood values.
-        :param normalize: If True normalizes the likelihood by its integral
-        over muvals.
+        :param normalize: If True normalizes the likelihoods such that they
+        sum up to one over muvals.
         """
         idx = kwargs.pop("idx",0)
         if idx >= len(self.subComputers):
              logger.error(f"only {len(self.subComputers)} computers for prediction but index {idx} was requested")
              raise SModelSError(f"only {len(self.subComputers)} computers for prediction index {idx} was requested")
-        
+
         return self.subComputers[idx].getLlhds( **kwargs )
 
     def nll_min ( self, evaluationType : NllEvalType, ** kwargs ) -> Union[None,dict]:

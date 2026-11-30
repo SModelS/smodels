@@ -33,28 +33,25 @@ nnSettings = {
     "errs_on_min": True
 }
 
-
 def clsRootFunc( mu : float, return_type: Text, obj : Callable,
         evaluationType : NllEvalType, nll_min : float, nll_minA : float,
         mu_hat : float, nSigma : int, pmSigma : int,
         s_nll_min : Optional[float], s_nll_minA : Optional[float] ) \
         -> Union[float,Tuple]:
     """ the cls root function for the ml models.
-    i had to put it as a separate function because i want to be
-    able to monkey patch it """
+    """
     # at - infinity this should be .95,
     # at + infinity it should -.05
     # Make sure to always compute the correct llhd value (from
     # theoryPrediction)
     # and not used the cached value (which is constant for mu~=1 an mu~=0)
-    nllA = obj.nll(mu, asimov = 0, pmSigma = 0, evaluationType = observed )
-    # nllA = obj.nll(mu, asimov = 0, pmSigma = 0, evaluationType = evaluationType )
+    nllA = obj.nll(mu, asimov = 0, pmSigma = 0, evaluationType = evaluationType )
     s_nllA, s_nll = None, None
     if pmSigma != 0:
         # s_nllA = 0. # abs ( obj.nll( mu, asimov = 0,
         #       pmSigma = 1 ) - nllA )
         s_nllA = abs ( obj.nll( mu, asimov = 0, pmSigma = 1,
-                       evaluationType = observed ) - nllA )
+                       evaluationType = evaluationType ) - nllA )
     if evaluationType == aposteriori:
         nll = nllA
         if pmSigma != 0:
@@ -132,7 +129,7 @@ class NNUpperLimitComputer:
         accidentally passes twice at two identical values
         """
         self.data = data
-        self.name = onnxfilename
+        self.name = f"{data.globalInfo.id}:{onnxfilename}"
         self.allowNegativeSignals = False
         self.dataType = "nn"
         from smodels.base.runtime import onnx_session_options as session_options
@@ -149,14 +146,18 @@ class NNUpperLimitComputer:
             sys.exit(-1)
         onnxb = data.globalInfo.cachedModels[onnxfilename]
         ## disable telemetry
-        import onnxruntime as ort
-        ort.disable_telemetry_events()
         import os, sys
+        # it seems via setting an environment variable is the safer bet
+        os.environ["ORT_DISABLE_TELEMETRY"] = "1"
+        import onnxruntime as ort
+        # but lets keep also the 'cleaner' version in
+        ort.disable_telemetry_events()
         oll_dir = f"{os.path.dirname(__file__)}/"
         sys.path.insert ( 0, oll_dir )
-        from smodels.statistics.hep_olll.nnAdapter import NNAdapter
+        from hep_olll.nnAdapter import NNAdapter
         self.adaptor = NNAdapter ( onnxb, onnxfilename,
-             session_options = session_options )
+             session_options = session_options,
+             validate_metadata = False )
 
         # del self.data.globalInfo.onnxes # we wont need that, thank you
         self.lumi = lumi
@@ -166,9 +167,9 @@ class NNUpperLimitComputer:
         self.cl = cl
 
         self.alreadyBeenThere = (
-            # boolean to detect wether self.signals 
+            # boolean to detect whether self.signals
             # has returned to an older value
-            False  
+            False
         )
         self.welcome()
         self.checkConsistencyMu0()
@@ -477,7 +478,7 @@ class NNUpperLimitComputer:
         try:
             a, b = determineBrentBracket(mu_hat, sigma_mu, clsRoot,
                     allowNegative = allowNegativeSignals, args=clsRootArgs,
-                        verbose = False )
+                        verbose = False, label=f"NN:{self.name}" )
         except Exception as e:
             logger.debug ( f"exception {e}" )
             return float("inf")
@@ -510,7 +511,7 @@ class NNUpperLimitComputer:
         """
         s_nll_minA, s_nll_min = 0., 0.
         mu_hatA = 0
-        nll_minA = self.nll ( mu = 0, evaluationType = observed, asimov = 0 )
+        nll_minA = self.nll ( mu = 0, evaluationType = evaluationType, asimov = 0 )
         sigma_muA = 1
         #fmin = self.nll_min ( evaluationType=evaluationType,
         #                      allowNegativeSignals=allowNegativeSignals )
@@ -540,7 +541,7 @@ class NNUpperLimitComputer:
             # we compute the usual mu_hat, but add pmSigma times sigma
             # to nll_min(A)
             s_nll_minA = abs ( self.nll ( mu_hatA,
-                    evaluationType = observed,
+                    evaluationType = evaluationType,
                     pmSigma = 1, asimov = 0 ) - nll_minA )
             if evaluationType == aposteriori:
                 s_nll_min = s_nll_minA

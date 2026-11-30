@@ -100,6 +100,8 @@ class Database(object):
                      optionally specifying signal regions, e.g. { "anaid1:SR1":
                      ( "anaid2:SR2", "anaid3" ) }
         """
+        if "~" in base:
+            base = os.path.expanduser ( base )
         self.subs = []
         if "_fastlim" in base:  # for backwards compatibility
             base = base.replace("_fastlim", "+fastlim")
@@ -569,10 +571,14 @@ class SubDatabase(object):
                         self.createBinaryFile()
                         return self
                     logger.info(f"loading binary db file {self.pcl_meta.pathname} format version {self.pcl_meta.format_version}" )
-                    if sys.version[0] == "2":
-                        self.expResultList = serializer.load(f)
-                    else:
+                    try:
                         self.expResultList = serializer.load(f, encoding="latin1")
+                    except UnpicklingError as e:
+                        logger.warning("Unpickling error, trying repickling." )
+                        self.createBinaryFile()
+                        f.close()
+                        with open(self.pcl_meta.pathname, "rb") as f:
+                            self.expResultList = serializer.load(f, encoding="latin1")
                     t1 = time.time()-t0
                     logger.info( f"Loaded database from {self.pcl_meta.pathname} in {t1:.1f} secs." )
                     self.databaseParticles = None
@@ -887,8 +893,8 @@ class SubDatabase(object):
 
         path = tmp + '/'
         if not os.path.exists(path):
-            logger.error(f'{path} is no valid path!')
-            raise DatabaseNotFoundException("Database not found")
+            # logger.error(f'{path} is no valid path!')
+            raise DatabaseNotFoundException( f"Database not found at {path}" )
         m = Meta(path)
         self.source = "txt"
         return (path, path + m.getPickleFileName())
