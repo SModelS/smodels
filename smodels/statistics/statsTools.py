@@ -23,14 +23,11 @@ from smodels.statistics.basicStats import observed, apriori, NllEvalType, expone
 from smodels.statistics.truncatedGaussians import TruncatedGaussians
 from smodels.statistics.analysesCombinations import AnaCombLikelihoodComputer
 from smodels.base.physicsUnits import UnitXSec
-from smodels.tools.caching import lru_cache,roundCache
+from smodels.tools.caching import lru_cache,roundCache,mu_digits
 from smodels.experiment.datasetObj import DataSet, CombinedDataSet
 from smodels.base.runtime import _deltas_rel_default
 import numpy as np
 
-
-# number of digits for rounding the mu argument when computing likelihoods
-mu_digits = 8
 
 
 def getCompRetrieverModule() -> type:

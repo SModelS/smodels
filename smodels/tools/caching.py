@@ -16,6 +16,10 @@ from collections.abc import Iterable
 from smodels.statistics.basicStats import observed, apriori, aposteriori, NllEvalType
 from functools import lru_cache
 
+
+# number of digits for rounding the mu argument when computing likelihoods
+mu_digits = 8
+
 def roundObj(obj, digits: int):
     """ round <obj> to <digits> digits """
     if isinstance(obj,Iterable):

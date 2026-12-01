@@ -22,7 +22,7 @@ from smodels.statistics.exceptions import SModelSStatisticsError as SModelSError
 from typing import Text, Tuple, Callable, Union, Dict, Optional
 from smodels.tools.caching import roundCache, lru_cache
 from smodels.statistics.basicStats import observed, NllEvalType
-from smodels.matching.theoryPrediction import mu_digits
+from smodels.tools.caching import mu_digits
 
 class AnaCombLikelihoodComputer(object):
     """Computer that combines likelihoods from multiple theory predictions

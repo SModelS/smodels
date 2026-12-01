@@ -19,7 +19,7 @@ from smodels.base.smodelsLogging import logger
 from smodels.base.physicsUnits import UnitXSec, UnitLumi
 from smodels.statistics.basicStats import findRoot, clsType
 from smodels.tools.caching import roundCache, lru_cache
-from smodels.matching.theoryPrediction import mu_digits
+from smodels.tools.caching import mu_digits
 from smodels.statistics.basicStats import observed, apriori, aposteriori, NllEvalType
 import logging
 logging.getLogger("pyhf").setLevel(logging.CRITICAL)
