@@ -78,6 +78,13 @@ class DataSetPrediction(object):
 
         return float(nsig.asNumber())
 
+    def __str__(self) -> str:
+        ret = f"Prediction for {self.dataset.getID()} = {self.xsection}"
+        return ret
+    
+    def __repr__(self) -> str:
+        return self.__str__()
+
 
 class TheoryPrediction(object):
     """
