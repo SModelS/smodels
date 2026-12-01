@@ -819,11 +819,11 @@ class SLLikelihoodComputer:
             logger.error( f"exception: {e}." )
             raise Exception( f"cov-1={model.covariance + model.var_s(nsig)**(-1)}")
 
-    def nll(self, mu : float, evaluationType : NllEvalType=observed,
+    def nll(self, poi_test : float, evaluationType : NllEvalType=observed,
            asimov : Union[None,float] = None  ) -> float:
         """compute the profiled likelihood for mu.
 
-        :param mu: float Parameter of interest, signal strength
+        :param poi_test: float Parameter of interest, signal strength
         :param asimov: if not None, compute nll for asimov data with mu=asimov
         :returns: profile likelihood and error code (0=no error)
         """
@@ -833,10 +833,10 @@ class SLLikelihoodComputer:
             assert abs(asimov)<1e-20, "we currently treat asimov data only with mu=0."
             if self.asimovComputer == None:
                 self.asimovComputer = self.generateAsimovComputer(asimov)
-            return self.nll(mu, asimov=None)
+            return self.nll(poi_test, asimov=None)
         # compute the profiled (not normalized) likelihood of observing
         # nsig signal events
-        theta_hat, _ = self.findThetaHat(mu)
+        theta_hat, _ = self.findThetaHat(poi_test)
         if self.debug_mode:
             self.theta_hat = theta_hat
         ret = self.nllOfTheta( theta_hat )
@@ -860,7 +860,7 @@ class SLLikelihoodComputer:
             #sigma_mu2 = np.sqrt(model.observed[0] / model.nsignal[0] + model.covariance[0][0] )
             theta_hat = self.findThetaHat( muhat )
             sigma_mu = self.getSigmaMu ( muhat, theta_hat[0] )
-            nll_min = self.nll( mu = muhat )
+            nll_min = self.nll( poi_test = muhat )
             # print ( "sigma_mu", sigma_mu, "old", sigma_mu2 )
             ret = { "muhat": muhat, "sigma_mu": sigma_mu, "nll_min": nll_min }
             return ret
@@ -896,7 +896,7 @@ class SLLikelihoodComputer:
             if isinstance(mu,(np.ndarray,list)):
                 mu = mu[0]
             theta = self.findThetaHat ( mu=float(mu) )
-            ret = self.nll( mu = mu )
+            ret = self.nll( poi_test = mu )
             return ret
 
         if minr > 0.:
@@ -1050,7 +1050,7 @@ class SLUpperLimitComputer:
 
         mu_hatA = compA.findMuHat()
 
-        nll0A = compA.nll( mu=mu_hatA )
+        nll0A = compA.nll( poi_test=mu_hatA )
         # return 1.
 
         def clsRoot(mu: float, return_type: Text = "CLs-alpha") -> float:

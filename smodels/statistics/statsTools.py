@@ -565,7 +565,7 @@ class StatsComputer:
             return cls(subComputers=computerList, allowNegativeSignals=allowNegativeSignals)
 
     @lru_cache
-    def get_five_values ( self, evaluationType : NllEvalType,
+    def computeStatistics ( self, evaluationType : NllEvalType = observed,
                       return_nll : bool = True,
                       check_for_maxima : bool = False )-> Dict:
         """
@@ -574,8 +574,8 @@ class StatsComputer:
         :param check_for_maxima: if true, then check lmax against l(sm) and l(bsm)
                                  correct, if necessary
         """
-        assert return_nll == True, f"Asking to compute get_five_values with return_nll = {return_nll}"
-        ret = self.nll_min ( evaluationType = evaluationType )
+        assert return_nll == True, f"Asking to compute compute statistics with return_nll = {return_nll}"
+        ret = self.nll_min ( evaluationType = evaluationType, return_dict = True )
         if ret is None:
             return {}
         nll_min = ret[ "nll_min" ]
@@ -597,8 +597,8 @@ class StatsComputer:
                 ret["muhat"] = 1.0
         return ret
 
-    @roundCache(argname='mu',argpos=1,digits=mu_digits)
-    def nll ( self, poi_test : float, evaluationType : NllEvalType,
+    @roundCache(argname='poi_test',argpos=1,digits=mu_digits)
+    def nll ( self, poi_test : float = 1.0, evaluationType : NllEvalType = observed,
               asimov : Union[None,float] = None, **kwargs  ) -> Union[None,float]:
         """ simple frontend to individual computers """
         msm = self.getMostSensitiveModel()
@@ -613,23 +613,23 @@ class StatsComputer:
     def nllsm( self, evaluationType : NllEvalType = observed,
                  return_nll : bool = True ) -> float:
         """likelihood at SM point, same as .def likelihood( ( mu = 0. )"""
-        nllDict = self.get_five_values(evaluationType, 
+        nllDict = self.computeStatistics(evaluationType, 
                                        return_nll = return_nll )
         return nllDict["nllsm"]
 
     def sigma_mu(self, evaluationType : NllEvalType = observed ) -> float:
         """sigma_mu of mu_hat"""
-        llhDict = self.get_five_values(evaluationType)
+        llhDict = self.computeStatistics(evaluationType)
         return llhDict["sigma_mu"]
 
     def muhat(self, evaluationType : NllEvalType = observed ) -> float:
         """position of maximum likelihood"""
-        llhDict = self.get_five_values(evaluationType)
+        llhDict = self.computeStatistics(evaluationType)
         return llhDict["muhat"]
 
 
-    def likelihood ( self, poi_test : float, evaluationType : NllEvalType,
-                  return_nll : bool, asimov : Union[None,float] = None,
+    def likelihood ( self, poi_test : float = 1.0, evaluationType : NllEvalType = observed,
+                  return_nll : bool = True, asimov : Union[None,float] = None,
                   **kwargs ) -> Union[None,float]:
         """ convenience function, should become obsolete longterm """
         nll = self.nll ( poi_test, evaluationType, asimov, **kwargs )
@@ -641,7 +641,7 @@ class StatsComputer:
             return nll
         return np.exp ( - nll ) if nll is not None else None
 
-    @roundCache(argname='mu',argpos=1,digits=mu_digits)
+    @roundCache(argname='poi_test',argpos=1,digits=mu_digits)
     def CLs ( self, poi_test : float = 1.,
               evaluationType : NllEvalType=observed,
               **kwargs ) -> Union[float,None]:
@@ -698,20 +698,26 @@ class StatsComputer:
 
         return self.subComputers[idx].getLlhds( **kwargs )
 
-    def nll_min ( self, evaluationType : NllEvalType, ** kwargs ) -> Union[None,dict]:
+    def nll_min ( self, evaluationType : NllEvalType = observed, return_dict : bool = False, ** kwargs ) -> Union[None,dict,float]:
         """
         :returns: dictionary with muhat, sigma_mu and nll_min as keys
         """
         msm = self.getMostSensitiveModel()
         if msm is None:
-            return { "nll_min": float("nan" ), "mu_hat": float("nan"),
+            if return_dict:
+                return { "nll_min": float("nan" ), "muhat": float("nan"),
                      "sigma_mu": float("nan") }
+            else:
+                return float("nan")
         self.transform ( evaluationType )
 
         ret = msm.nll_min (
             evaluationType = evaluationType,
             allowNegativeSignals = msm.allowNegativeSignals, **kwargs )
-        return ret
+        if not return_dict and ret is not None:
+            return ret["nll_min"]
+        else:
+            return ret
 
     @lru_cache
     def getMostSensitiveModel ( self ) -> Union[PyhfUpperLimitComputer,NNUpperLimitComputer,\
@@ -746,8 +752,8 @@ class StatsComputer:
         return msm.getTotalXSec()
 
     @lru_cache
-    def getUpperLimit ( self, evaluationType : NllEvalType,
-           limit_on_xsec : bool = False,
+    def getUpperLimit ( self, evaluationType : NllEvalType = observed,
+           limit_on_xsec : bool = True,
            nSigma : int = 0, **kwargs ) -> Union[float,UnitXSec,None]:
         """
         Simple frontend to the upperlimit computers, later to spey.poi_upper_limit
@@ -769,7 +775,7 @@ class StatsComputer:
         ret = ulmu*xsec
         return ret
 
-    def getUpperLimitOnMu ( self, evaluationType : NllEvalType,
+    def getUpperLimitOnMu ( self, evaluationType : NllEvalType = observed,
                nSigma : int = 0, **kwargs ) -> Union[float,UnitXSec,None]:
         """
         Simple frontend to the upperlimit computers, later to spey.poi_upper_limit

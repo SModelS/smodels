@@ -132,7 +132,7 @@ class CombinedTheoryPredsTest(unittest.TestCase):
         # mu_hat 0.035 lmax 0.00011 ul_mu 0.27
         combiner = TheoryPredictionsCombiner(tpreds)
         combiner.computeStatistics()
-        fmh = combiner.statsComputer.get_five_values(evaluationType=observed,
+        fmh = combiner.statsComputer.computeStatistics(evaluationType=observed,
                 return_nll = True )
         mu_hat, nll_min = fmh["muhat"], fmh["nll_min"]
         nllsm = combiner.nllsm()
@@ -205,7 +205,7 @@ class CombinedTheoryPredsTest(unittest.TestCase):
         self.assertAlmostEqual(combiner.getRValue() / 0.26067132943352256, 1., 2)
         self.assertAlmostEqual(combiner.CLs(), 0.5745589222694297, 2 )
         self.assertAlmostEqual(combiner.CLs( evaluationType = apriori ), 0.6370833948782422, 2 )
-        self.assertAlmostEqual(combiner.CLs( mu=.5 ), 0.7752652260987847, 2 )
+        self.assertAlmostEqual(combiner.CLs( poi_test=.5 ), 0.7752652260987847, 2 )
 
 
     def testGetCombiner(self):
@@ -217,11 +217,12 @@ class CombinedTheoryPredsTest(unittest.TestCase):
         combiner = getCombiner(slhafile, parfile, database = database )
         nll_min = combiner.nll_min()
         nllsm = combiner.nllsm()
-        nllbsm = combiner.nll(mu=1.0)
-        nllbsmE = combiner.nll(mu=1.0, evaluationType=apriori)
+        nllbsm = combiner.nll(poi_test=1.0)
+        nllbsmE = combiner.nll(poi_test=1.0, evaluationType=apriori)
 
-        nllbsm = combiner.nll( mu=1.0)
-        nllbsmE = combiner.nll( mu=1.0, evaluationType=apriori)
+
+        nllbsm = combiner.nll( poi_test=1.0)
+        nllbsmE = combiner.nll( poi_test=1.0, evaluationType=apriori)
 
         self.assertAlmostEqual(nllsm, 2.293189355862929, 2)
         self.assertAlmostEqual(nllbsm, 1.8787336722875243, 2)
@@ -255,12 +256,12 @@ class _DummyTheoryPrediction(object):
     def computeStatistics(self, evaluationType=observed):
         pass
 
-    def nll(self, mu=1.0, evaluationType=observed, asimov=None):
+    def nll(self, poi_test=1.0, evaluationType=observed, asimov=None):
         try:
-            mu = mu[0]
+            poi_test = poi_test[0]
         except (TypeError, IndexError):
             pass
-        return self._nllfunc(float(mu))
+        return self._nllfunc(float(poi_test))
 
 
 class _DummyCombiner(AnaCombLikelihoodComputer):
@@ -270,12 +271,12 @@ class _DummyCombiner(AnaCombLikelihoodComputer):
         self.theoryPredictions = theoryPredictions or []
         self._nllfunc = nllfunc
 
-    def nll(self, mu=1.0, evaluationType=observed, asimov=None):
+    def nll(self, poi_test=1.0, evaluationType=observed, asimov=None):
         try:
-            mu = mu[0]
+            poi_test = poi_test[0]
         except (TypeError, IndexError):
             pass
-        return self._nllfunc(float(mu))
+        return self._nllfunc(float(poi_test))
 
 
 class NLLNormalizationTest(unittest.TestCase):

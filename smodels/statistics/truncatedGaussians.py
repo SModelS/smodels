@@ -56,13 +56,13 @@ class TruncatedGaussians:
         self.allowNegativeSignals = False
         self.cl = cl
 
-    def nll( self, mu : Union[float,None],
+    def nll( self, poi_test : Union[float,None],
             allowNegativeSignals : Optional[bool] = True,
             corr : Optional[float] = 0.6,
-            evaluationType : NllEvalType = observed ) -> Union[None,float]:
-        """ return the nll, as a function of mu
+            evaluationType : NllEvalType = observed, **kwargs ) -> Union[None,float]:
+        """ return the nll, as a function of poi_test (mu)
 
-        :param mu: number of signal events, if None then mu = muhat
+        :param poi_test: number of signal events, if None then poi_test = muhat
         :param allowNegativeSignals: if True, then allow muhat to become negative,\
                else demand that muhat >= 0. In the presence of underfluctuations\
                in the data, setting this to True results in more realistic\
@@ -70,7 +70,7 @@ class TruncatedGaussians:
 
         :returns: nll (float)
         """
-        dsig = self._nllOfMu ( mu, allowNegativeSignals = allowNegativeSignals,
+        dsig = self._nllOfMu ( poi_test, allowNegativeSignals = allowNegativeSignals,
                 corr = corr, evaluationType = evaluationType )
         ret = dsig["nll"]
         return ret
@@ -82,7 +82,7 @@ class TruncatedGaussians:
         """
         Return the nll at muhat
 
-        :param mu: number of signal events, if None then mu = muhat
+        :param poi_test: number of signal events, if None then poi_test = muhat
         :param allowNegativeSignals: if True, then allow muhat to become negative,
         else demand that muhat >= 0. In the presence of underfluctuations
         in the data, setting this to True results in more realistic

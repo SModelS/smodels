@@ -85,7 +85,7 @@ class TheoryPrediction(object):
     for an analysis.
     """
 
-    _methods_from_statsComputer = ["getUpperLimit", "getUpperLimitOnMu","getRValue", "nll", "nllsm", "nll_min", "muhat", "sigma_mu", "likelihood", "nllToLikelihood"]
+    _methods_from_statsComputer = ["getUpperLimit", "getUpperLimitOnMu","getRValue", "nll", "nllsm", "nll_min", "muhat", "sigma_mu", "likelihood", "nllToLikelihood", "computeStatistics", "CLs"]
 
 
     def __init__(self, datasetPredictions : List[DataSetPrediction],
@@ -353,8 +353,6 @@ class TheoryPrediction(object):
 
         # Delegate methods to statsComputer
         for method_name in self._methods_from_statsComputer:
-            if hasattr(self, method_name):
-                continue
             if hasattr(statsComputer, method_name):
                 setattr(self, method_name, getattr(statsComputer, method_name))
 
@@ -479,6 +477,8 @@ class TheoryPredictionsCombiner(TheoryPrediction):
                            Default value is 20%.
         """
 
+        super(TheoryPredictionsCombiner, self).__init__([], None)
+
         if len(theoryPredictions) == 0:
             raise SModelSError("asking to combine zero theory predictions")
 
@@ -499,8 +499,14 @@ class TheoryPredictionsCombiner(TheoryPrediction):
                         result (required when combining multiple datasets)
         """
 
-        from smodels.statistics.statsTools import StatsComputer
-        self.statsComputer = StatsComputer.forAnalysisCombination(self.theoryPredictions, deltas_rel=self.deltas_rel)
+        statsComputer = StatsComputer.forAnalysisCombination(self.theoryPredictions, deltas_rel=self.deltas_rel)
+
+        self.statsComputer = statsComputer
+
+        # Delegate methods to statsComputer
+        for method_name in self._methods_from_statsComputer:
+            if hasattr(statsComputer, method_name):
+                setattr(self, method_name, getattr(statsComputer, method_name))
 
     @classmethod
     def selectResultsFrom(cls, theoryPredictions : Union[List[TheoryPrediction],TheoryPredictionList],
