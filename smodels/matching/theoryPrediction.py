@@ -11,15 +11,13 @@ from smodels.experiment.datasetObj import CombinedDataSet,DataSet
 from smodels.experiment.databaseObj import Database
 from smodels.decomposition.theorySMS import TheorySMS
 from smodels.matching.exceptions import SModelSMatcherError as SModelSError
-from smodels.statistics.basicStats import observed, apriori, NllEvalType
+from smodels.statistics.statsTools import StatsComputer
+
+from smodels.statistics.basicStats import apriori
 from smodels.matching import clusterTools
 from smodels.base.smodelsLogging import logger
-from smodels.tools.caching import roundCache,lru_cache
-from typing import Union, Dict, Callable, Optional, List, Any
-import numpy as np
+from typing import Union, Dict, Optional, List, Any
 
-# number of digits for rounding the mu argument when computing likelihoods
-mu_digits = 8
 
 __all__ = [ "TheoryPrediction", "theoryPredictionsFor",
             "TheoryPredictionsCombiner" ]
@@ -31,7 +29,7 @@ class DataSetPrediction(object):
     """
 
     def __init__(self, dataset : DataSet, smsList : List[TheorySMS], 
-                 averageSMS : Optional[TheorySMS] = None):
+                 averageSMS : Optional[TheorySMS] = None, deltas_rel : Optional[float] = None):
         """
         Initialize the DataSetPrediction object.
 
@@ -42,6 +40,7 @@ class DataSetPrediction(object):
         self.dataset = dataset
         self.txnames = []
         self.averageSMS = averageSMS
+        self.deltas_rel = deltas_rel
         self.smsList = smsList[:]        
         for sms in self.smsList:
             if sms.txname not in dataset.txnameList:
@@ -86,8 +85,11 @@ class TheoryPrediction(object):
     for an analysis.
     """
 
+    _methods_from_statsComputer = ["getUpperLimit", "getUpperLimitOnMu","getRValue", "nll", "nllsm", "nll_min", "muhat", "sigma_mu", "likelihood", "nllToLikelihood"]
+
+
     def __init__(self, datasetPredictions : List[DataSetPrediction],
-                 dataset : Optional[CombinedDataSet] = None):
+                 dataset : Union[CombinedDataSet,DataSet]):
         """
         Initialize the theory prediction object.
 
@@ -97,17 +99,20 @@ class TheoryPrediction(object):
         """
 
         self.datasetPredictions = datasetPredictions[:]
+        self.dataset = dataset
         self.statsComputer = None
+        self._statsModels = None
         self._xsection = None
         self._conditions = None
 
+        # Define dummy temporary methods which always return None.
+        # These will be replaced by the actual methods if a statsComputer is defined and provides the corresponding methods.
+        for method_name in self._methods_from_statsComputer:
+            setattr(self, method_name, lambda *args, **kwargs: None)
+
         if self.datasetPredictions:
-            if dataset is not None:
-                self.dataset = dataset
-            elif len(self.datasetPredictions) == 1:
-                self.dataset = self.datasetPredictions[0].dataset
-            else:
-                raise SModelSError("A CombinedDataSet must be given for theory predictions with multiple datasets")
+            if len(self.datasetPredictions) > 1 and not isinstance(self.dataset, CombinedDataSet):
+                raise SModelSError("A CombinedDataSet must be provided for theory predictions with multiple predictions")
 
             self.txnames = set([])
             self.smsList = []
@@ -123,6 +128,9 @@ class TheoryPrediction(object):
             else:
                 avgSMS = None
             self.avgSMS = avgSMS
+
+            # Define the statsComputer for the theory prediction, which is used to compute the likelihoods and upper limits
+            self.setStatsComputer()
 
     def experimentalId( self ) -> str:
         """
@@ -204,7 +212,6 @@ class TheoryPrediction(object):
 
         return str(type(self).__name__)
 
-
     @property
     def xsection(self) -> Union[None,UnitXSec]:
         """
@@ -260,13 +267,6 @@ class TheoryPrediction(object):
 
         return xsection
 
-    def totalXsection(self) -> UnitXSec:
-        """
-        Return the total cross-section for this theory prediction
-        (kept for backwards compatibility, same as self.xsection).
-        """
-        return self.xsection
-
     def computeConditions(self):
         """
         Compute the conditions for the theory prediction by
@@ -292,7 +292,6 @@ class TheoryPrediction(object):
             conditions = allConditions[:]
 
         self._conditions = conditions
-
 
     def getmaxCondition(self) -> float:
         """
@@ -332,179 +331,34 @@ class TheoryPrediction(object):
 
         return txnamesWeightsDict
 
-    def whenDefined(function : Callable ) -> Callable:
+    def setStatsComputer(self) -> None:
         """
-        Returns the function whenever the likelihood-based statistical
-        calculation is possible (i.e. when self.statsComputer is defined
-        and provides a likelihood, which is not the case for upper limit
-        results)
+        Returns a StatsComputer object for the given list of DataSetPrediction objects.
+        If no statistical model is available, returns the statsComputer for a single bin or upper limit result (depending on the type of the dataset).
+
+        :param dataset: CombinedDataSet with all the datasets of the experimental
+                        result (required when combining multiple datasets)
         """
 
-        def wrapper(self, *args, **kwargs):
-            if not getattr(self.statsComputer, "hasLikelihood", False):
-                return None
-            return function(self, *args, **kwargs)
+        statsModels = getattr(self.dataset, "statsModels", None)
+        deltas_rel = max([dp.deltas_rel for dp in self.datasetPredictions 
+                          if dp.deltas_rel is not None], default=None)
 
-        return wrapper
+        statsComputer = StatsComputer.forDataSetPredictions(self.datasetPredictions,
+                                                            dataset=self.dataset,
+                                                            statsModels=statsModels, 
+                                                            deltas_rel=deltas_rel
+                                                            )
+        self.statsComputer = statsComputer
 
-    def getUpperLimit( self, evaluationType : NllEvalType = observed,
-                       nSigma : int = 0, **kwargs ) -> Union[None,UnitXSec]:
-        """
-        Get the upper limit on sigma*eff.
-        For UL-type results, use the UL map. For EM-Type returns
-        the corresponding dataset (signal region) upper limit.
-        For combined results, returns the upper limit on the
-        total sigma*eff (for all signal regions/datasets).
+        # Delegate methods to statsComputer
+        for method_name in self._methods_from_statsComputer:
+            if hasattr(self, method_name):
+                continue
+            if hasattr(statsComputer, method_name):
+                setattr(self, method_name, getattr(statsComputer, method_name))
 
-        :param evaluationType: one of: observed, apriori, aposteriori
-        :param nSigma: the upper limit for central value (0),
-        + 1 sigma, - 1 sigma, etc. For error bands.
-        :return: upper limit (Unum object)
-        """
-        if self.statsComputer is None:
-            return None
-        return self.statsComputer.getUpperLimit( evaluationType = evaluationType,
-                    nSigma = nSigma, limit_on_xsec = True, **kwargs )
-
-    def getUpperLimitOnMu(self, evaluationType : NllEvalType = observed,
-            nSigma : int = 0, **kwargs ) -> Union[None,float]:
-        """
-        Get upper limit on signal strength multiplier, using the
-        theory prediction value and the corresponding upper limit
-        (i.e. mu_UL = upper limit/theory xsec)
-
-        :param evaluationType: one of: observed, apriori, aposteriori
-        :param nSigma: the upper limit for central value (0),
-        + 1 sigma, - 1 sigma, etc. For error bands.
-        :returns: upper limit on signal strength multiplier mu
-        """
-        if "expected" in kwargs:
-            import warnings
-            warnings.warn ( "flag 'expected' in theoryPrediction.getUpperLimitOnMu() renamed to evaluationType, please adapt!", DeprecationWarning, stacklevel=2 )
-            evaluationType = kwargs.pop ( "expected" )
-        upperLimit = self.getUpperLimit( evaluationType=evaluationType,
-                                         nSigma=nSigma, **kwargs )
-        xsec = self.xsection
-        if xsec is None or upperLimit is None or xsec.asNumber(fb) == 0.:
-            return None
-
-        return (upperLimit/xsec).asNumber()
-
-    def getRValue(self, evaluationType : NllEvalType = observed,
-                  nSigma : int = 0, **kwargs ) -> Union[float,None]:
-        """
-        Get the r value = theory prediction / experimental upper limit
-
-        :param evaluationType: one of: observed, apriori, aposteriori
-        """
-        if self.statsComputer is None:
-            return None
-        return self.statsComputer.getRValue( evaluationType = evaluationType,
-                                             nSigma = nSigma, **kwargs )
-
-    @whenDefined
-    def nllsm( self, evaluationType : NllEvalType = observed,
-             return_nll : bool = False ) -> float:
-        """likelihood at SM point, same as .def likelihood( ( mu = 0. )"""
-        nllDict = self.computeStatistics(evaluationType)
-        return nllDict["nllsm"]
-
-    @whenDefined
-    def nll_min( self, evaluationType : NllEvalType = observed,
-                 return_dict : bool = False,
-                 **kwargs ) -> Union[float,dict]:
-        """ nll at mu_hat
-        :param return_dict: if true, return also mu_hat and sigma_mu
-        """
-        nllDict = self.computeStatistics(evaluationType)
-        if len(kwargs)>0:
-            nllDict = self.statsComputer.nll_min (
-                    evaluationType = evaluationType, **kwargs )
-        if return_dict:
-            return nllDict
-        return nllDict["nll_min"]
-
-    @whenDefined
-    @roundCache(argname='mu',argpos=1,digits=mu_digits)
-    def CLs( self, mu : float = 1., evaluationType : NllEvalType = observed,
-             **kwargs ) -> Union[float,None]:
-        """ obtain the CLs value of the combination for a given poi value "mu" """
-        cls = self.statsComputer.CLs ( poi_test = mu,
-                evaluationType = evaluationType, **kwargs )
-        return cls
-
-    @whenDefined
-    def sigma_mu(self, evaluationType : NllEvalType = observed ) -> float:
-        """sigma_mu of mu_hat"""
-        llhDict = self.computeStatistics(evaluationType)
-        return llhDict["sigma_mu"]
-
-    @whenDefined
-    def muhat(self, evaluationType : NllEvalType = observed ) -> float:
-        """position of maximum likelihood"""
-        llhDict = self.computeStatistics(evaluationType)
-        return llhDict["muhat"]
-
-    @whenDefined
-    @roundCache(argname='mu',argpos=1,digits=mu_digits)
-    def nll(self, mu: float = 1.0, evaluationType : NllEvalType = observed,
-            asimov : Optional[int] = None, **kwargs ) -> float:
-        """
-        get the nll for a signal strength modifier mu
-        :param evaluationType: one of: observed, apriori, aposteriori
-        :asimov: get for asimov data with this mu, or None
-        """
-        if asimov != None and abs(asimov)>1e-8 and abs(asimov-1)>1e-8:
-            raise SModelSError (
-               "currently we only handle asimov data for 0. or 1." )
-        if "expected" in kwargs:
-            import warnings
-            warnings.warn ( "flag 'expected' in theoryPrediction.getRValue() renamed to evaluationType, please adapt!", DeprecationWarning, stacklevel=2 )
-            evaluationType = kwargs["expected"]
-        for k,v in kwargs.items():
-            if k not in [ "pmSigma" ]:
-                logger.error ( f"unknown argument {k} in theoryPrediction.likelihood()" )
-
-        # for truncated gaussians the fits only work with negative signals!
-        nll = self.statsComputer.nll(poi_test = mu,
-                evaluationType = evaluationType, asimov = asimov, **kwargs )
-        return nll
-
-    @whenDefined
-    def likelihood(self, mu : float = 1.0, evaluationType : NllEvalType = observed,
-            return_nll : bool =False, asimov : Optional[int] = None,
-            **kwargs ) -> float:
-        """
-        get the likelihood for a signal strength modifier mu.
-        this is a method to prepare for a transition to dealing with nlls only
-
-        :param evaluationType: one of: observed, apriori, aposteriori
-        """
-        mnll = self.nll ( mu=mu, evaluationType=evaluationType,
-                         asimov=asimov, **kwargs )
-        return self.nllToLikelihood ( mnll, return_nll )
-
-    def nllToLikelihood ( self, nll : Union[None,float], return_nll : bool ) -> Union[None, float]:
-        """ if not return_nll, then compute likelihood from nll """
-        if return_nll:
-            return nll
-        return np.exp ( - nll ) if nll is not None else None
-
-    @whenDefined
-    @lru_cache
-    def computeStatistics(self, evaluationType : NllEvalType = observed ) -> Dict[str, Any]:
-        """
-        Compute the likelihoods, and upper limit for this theory prediction.
-        The resulting values are stored as the likelihood, lmax, and lsm
-        attributes.
-        :param evaluationType: one of: observed, apriori, aposteriori
-        """
-        # Compute likelihoods and related parameters:
-        llhdDict = self.statsComputer.get_five_values(
-                evaluationType = evaluationType, return_nll = True )
-        return llhdDict
-
-
+    
 class TheoryPredictionList(object):
     """
     An instance of this class represents a collection of theory prediction
@@ -632,11 +486,21 @@ class TheoryPredictionsCombiner(TheoryPrediction):
         self.slhafile = slhafile
         if deltas_rel is None:
             from smodels.base.runtime import _deltas_rel_default
-
             deltas_rel = _deltas_rel_default
         self.deltas_rel = deltas_rel
+        self.setStatsComputer()
+
+    def setStatsComputer(self) -> None:
+        """
+        Returns a StatsComputer object for the given list of DataSetPrediction objects.
+        If no statistical model is available, returns the statsComputer for a single bin or upper limit result (depending on the type of the dataset).
+
+        :param dataset: CombinedDataSet with all the datasets of the experimental
+                        result (required when combining multiple datasets)
+        """
+
         from smodels.statistics.statsTools import StatsComputer
-        self.statsComputer = StatsComputer.forAnalysisCombination(theoryPredictions, deltas_rel=deltas_rel)
+        self.statsComputer = StatsComputer.forAnalysisCombination(self.theoryPredictions, deltas_rel=self.deltas_rel)
 
     @classmethod
     def selectResultsFrom(cls, theoryPredictions : Union[List[TheoryPrediction],TheoryPredictionList],
@@ -1000,33 +864,13 @@ def _getCombinedResultFor(dataSetResults: List[TheoryPredictionList], expResult:
     # (including the ones without a signal prediction), which are
     # required for building the statistical model
     combinedDataset = CombinedDataSet(expResult)
-    theoryPrediction = TheoryPrediction(datasetPredictions, dataset=combinedDataset)
-    theoryPrediction.statsComputer = getStatsComputerFor(datasetPredictions,
-                                                         statsModels=statsModels,
-                                                         deltas_rel=deltas_rel,
-                                                         dataset=combinedDataset)
+    theoryPrediction = TheoryPrediction(datasetPredictions, 
+                                        dataset=combinedDataset)
 
     tpList = TheoryPredictionList([theoryPrediction])
     return tpList
 
-def getStatsComputerFor(datasetPredictions: List[DataSetPrediction],
-                         statsModels: Optional[Dict] = None,
-                         deltas_rel: Optional[float] = None,
-                         dataset: Optional[CombinedDataSet] = None) -> Any:
-    """
-    Returns a StatsComputer object for the given list of DataSetPrediction objects.
-    If no statistical model is available, returns the statsComputer for a single bin or upper limit result (depending on the type of the dataset).
 
-    :param dataset: CombinedDataSet with all the datasets of the experimental
-                    result (required when combining multiple datasets)
-    """
-    from smodels.statistics.statsTools import StatsComputer
-
-    statsComputer = StatsComputer.forDataSetPredictions(datasetPredictions,
-                                                         statsModels, deltas_rel,
-                                                         dataset=dataset)
-
-    return statsComputer
 
 
 
@@ -1143,10 +987,7 @@ def _getDataSetPredictions(dataset: Any, smsMatch: dict,
     for cluster in clusters:
         datasetPredictions = [DataSetPrediction(dataset,cluster.smsList,
                                                 cluster.averageSMS)]
-        theoryPrediction = TheoryPrediction(datasetPredictions)
-        theoryPrediction.statsComputer = getStatsComputerFor(datasetPredictions,
-                                                             statsModels=None,
-                                                             deltas_rel=deltas_rel)
+        theoryPrediction = TheoryPrediction(datasetPredictions,dataset=dataset)
         # Skip results with too small (invisible) cross-sections
         if theoryPrediction.xsection < 1e-6*fb:
             continue

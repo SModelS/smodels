@@ -485,6 +485,16 @@ class CombinedDataSet(object):
         self.sortDataSets()
         self.findType()
 
+        if not expResult.hasStatsModel():
+            raise SModelSError("CombinedDataSet requires a statsModel to be defined in the ExptResult object.")
+        else:
+            statsModels = expResult.globalInfo.statModels
+        if not statsModels:
+            raise SModelSError("CombinedDataSet requires a non-empty statsModel to be defined in the ExptResult object.")
+        
+        self.statsModels = statsModels
+
+
     def isCombinableWith ( self, other ) -> bool:
         """
         Function that reports if two datasets are mutually uncorrelated = combinable.

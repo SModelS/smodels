@@ -23,10 +23,14 @@ from smodels.statistics.basicStats import observed, apriori, NllEvalType, expone
 from smodels.statistics.truncatedGaussians import TruncatedGaussians
 from smodels.statistics.analysesCombinations import AnaCombLikelihoodComputer
 from smodels.base.physicsUnits import UnitXSec
-from smodels.tools.caching import lru_cache
+from smodels.tools.caching import lru_cache,roundCache
 from smodels.experiment.datasetObj import DataSet, CombinedDataSet
 from smodels.base.runtime import _deltas_rel_default
+import numpy as np
 
+
+# number of digits for rounding the mu argument when computing likelihoods
+mu_digits = 8
 
 
 def getCompRetrieverModule() -> type:
@@ -421,9 +425,9 @@ class StatsComputer:
 
     @classmethod
     def forDataSetPredictions(cls, datasetPredictions: list,
+                              dataset : Union[CombinedDataSet,DataSet],
                               statsModels : Union[dict,None],
-                              deltas_rel: Optional[float] = None,
-                              dataset : Optional[CombinedDataSet] = None ) -> Union[None,'StatsComputer',
+                              deltas_rel: Optional[float] = None) -> Union[None,'StatsComputer',
                                                                            'SimpleUpperLimitComputer']:
 
         """Construct a StatsComputer from a list of DataSetPrediction objects.
@@ -451,12 +455,10 @@ class StatsComputer:
         if len(datasetPredictions) == 0:
             return None
 
-        dataTypes = set([dp.dataset.getType() for dp in datasetPredictions])
-        if len(dataTypes) != 1:
-            logger.error(f"Multiple data types found in datasetPredictions: {dataTypes}")
-            raise SModelSError(f"Multiple data types found in datasetPredictions: {dataTypes}")
-        dataType = dataTypes.pop()
-
+        dataType = dataset.getType()
+        if dataType not in ['upperLimit', 'efficiencyMap', 'combined']:
+            raise SModelSError(f"Unknown data type {dataType} for dataset predictions")
+        
         # Fetch a (trivial) statsComputer for upper limit results
         if dataType == 'upperLimit':
             if len(datasetPredictions) != 1:
@@ -473,7 +475,9 @@ class StatsComputer:
 
 
         # Fetch a (trivial) statsComputer for a single efficiency map result
-        elif dataType == 'efficiencyMap' and len(datasetPredictions) == 1:
+        elif dataType == 'efficiencyMap':
+            if  len(datasetPredictions) != 1:
+                raise SModelSError(f"StatsComputers for efficiency maps should correspond to a single dataset, not {len(datasetPredictions)} datasets!.")
             dsPred = datasetPredictions[0]
             ds = dsPred.dataset
             nsigDict = {ds.getID(): dsPred.computeNsig()}
@@ -485,9 +489,9 @@ class StatsComputer:
                         xsection=dsPred.xsection)
 
         # Fetch a statsComputer for a combination of efficiency map results with statistical models
-        elif dataType == 'efficiencyMap' and statsModels:
-            if not isinstance(dataset, CombinedDataSet):
-                raise SModelSError("A CombinedDataSet (with all the datasets of the experimental result) is required to combine multiple datasets")
+        elif dataType == 'combined':
+            if not statsModels:
+                raise SModelSError("A non-empty statsModels dictionary is required to combine multiple datasets")
             # Build a dictionary with the predictions for each signal region
             srNsigDictAll = { dp.dataset.getID(): dp.computeNsig() for dp in datasetPredictions }
             for regionSet,modelList in statsModels.items():
@@ -563,8 +567,9 @@ class StatsComputer:
             allowNegativeSignals = all([comp.allowNegativeSignals for comp in computerList])
             return cls(subComputers=computerList, allowNegativeSignals=allowNegativeSignals)
 
+    @lru_cache
     def get_five_values ( self, evaluationType : NllEvalType,
-                      return_nll : bool = False,
+                      return_nll : bool = True,
                       check_for_maxima : bool = False )-> Dict:
         """
         Return the Five Values: l(bsm), l(sm), muhat, l(muhat), sigma(mu_hat)
@@ -572,7 +577,7 @@ class StatsComputer:
         :param check_for_maxima: if true, then check lmax against l(sm) and l(bsm)
                                  correct, if necessary
         """
-        assert return_nll == True, f"get_five_values return_nll {return_nll}"
+        assert return_nll == True, f"Asking to compute get_five_values with return_nll = {return_nll}"
         ret = self.nll_min ( evaluationType = evaluationType )
         if ret is None:
             return {}
@@ -595,6 +600,7 @@ class StatsComputer:
                 ret["muhat"] = 1.0
         return ret
 
+    @roundCache(argname='mu',argpos=1,digits=mu_digits)
     def nll ( self, poi_test : float, evaluationType : NllEvalType,
               asimov : Union[None,float] = None, **kwargs  ) -> Union[None,float]:
         """ simple frontend to individual computers """
@@ -607,6 +613,24 @@ class StatsComputer:
         ret = msm.nll ( poi_test, **kwargs)
         return ret
 
+    def nllsm( self, evaluationType : NllEvalType = observed,
+                 return_nll : bool = True ) -> float:
+        """likelihood at SM point, same as .def likelihood( ( mu = 0. )"""
+        nllDict = self.get_five_values(evaluationType, 
+                                       return_nll = return_nll )
+        return nllDict["nllsm"]
+
+    def sigma_mu(self, evaluationType : NllEvalType = observed ) -> float:
+        """sigma_mu of mu_hat"""
+        llhDict = self.get_five_values(evaluationType)
+        return llhDict["sigma_mu"]
+
+    def muhat(self, evaluationType : NllEvalType = observed ) -> float:
+        """position of maximum likelihood"""
+        llhDict = self.get_five_values(evaluationType)
+        return llhDict["muhat"]
+
+
     def likelihood ( self, poi_test : float, evaluationType : NllEvalType,
                   return_nll : bool, asimov : Union[None,float] = None,
                   **kwargs ) -> Union[None,float]:
@@ -614,6 +638,13 @@ class StatsComputer:
         nll = self.nll ( poi_test, evaluationType, asimov, **kwargs )
         return exponentiateNLL ( nll, doIt = not return_nll )
 
+    def nllToLikelihood ( self, nll : Union[None,float], return_nll : bool ) -> Union[None, float]:
+        """ if not return_nll, then compute likelihood from nll """
+        if return_nll:
+            return nll
+        return np.exp ( - nll ) if nll is not None else None
+
+    @roundCache(argname='mu',argpos=1,digits=mu_digits)
     def CLs ( self, poi_test : float = 1.,
               evaluationType : NllEvalType=observed,
               **kwargs ) -> Union[float,None]:
@@ -786,16 +817,3 @@ class StatsComputer:
             r = (xsec/upperLimit).asNumber()
             return r
 
-if __name__ == "__main__":
-    # nobs,bg,bgerr,lumi = 3., 4.1, 0.6533758489567854, 35.9/fb
-    # nobs,bg,bgerr,lumi = 0, 1., 0.2, 35.9/fb
-    # nobs,bg,bgerr,lumi = 0, 0.001, 0.01, 35.9/fb
-    nobs,bg,bgerr,lumi = 3905,3658.3,238.767, 35.9/fb
-    dataset = SimpleStatsDataSet ( nobs, bg, bgerr, lumi )
-    computer = StatsComputer ( dataset, 1. )
-    ul = computer.getUpperLimit ( evaluationType = observed,
-                                    limit_on_xsec = True )
-    print ( "ul", ul )
-    ule = computer.getUpperLimit ( evaluationType = apriori,
-                                     limit_on_xsec = True )
-    print ( "ule", ule )
