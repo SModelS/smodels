@@ -21,7 +21,6 @@ from smodels.statistics.pyhfInterface import PyhfData, PyhfUpperLimitComputer
 from smodels.statistics.nnInterface import NNData, NNUpperLimitComputer
 from smodels.statistics.basicStats import observed, apriori, NllEvalType, exponentiateNLL
 from smodels.statistics.truncatedGaussians import TruncatedGaussians
-from smodels.statistics.upperLimitStats import UpperLimitStats
 from smodels.statistics.analysesCombinations import AnaCombLikelihoodComputer
 from smodels.base.physicsUnits import UnitXSec
 from smodels.tools.caching import lru_cache
@@ -83,8 +82,8 @@ class CompRetriever:
                      nsignal = list(nsigDict.values()), lumi = lumi,
                      name = modelname )
         # Set limits from dataInfo to be used as default (if nSigma = 0)
-        data.expectedUpperLimit = get(dataset.dataInfo, "expectedUpperLimit", None)
-        data.upperLimit = get(dataset.dataInfo, "upperLimit", None)
+        data.expectedUpperLimit = getattr(dataset.dataInfo, "expectedUpperLimit", None)
+        data.upperLimit = getattr(dataset.dataInfo, "upperLimit", None)
         likelihoodComputer = SLLikelihoodComputer ( data )
         computer = SLUpperLimitComputer ( likelihoodComputer )
         computer.dataType = "1bin"
@@ -92,30 +91,32 @@ class CompRetriever:
         return computer
 
     @classmethod
-    def forTruncatedGaussian(cls,theorypred: object, corr : float =0.6 ) -> Union[None,TruncatedGaussians]:
+    def forTruncatedGaussian(cls, datasetPrediction: object, corr : float =0.6 ) -> Union[None,TruncatedGaussians]:
         """ get a sub computer for truncated gaussians
-        :param theorypred: TheoryPrediction object
+        :param datasetPrediction: DataSetPrediction object (for an upper limit result)
         :param corr: correction factor: \
                 ULexp_mod = ULexp / (1. - corr*((ULobs-ULexp)/(ULobs+ULexp))) \
                 a factor of corr = 0.6 is proposed.
-        :returns: list of subComputers (with a single entry)
+        :returns: a TruncatedGaussians sub computer, or None if it cannot be built
         """
         # marked as experimental feature
-        if not hasattr(theorypred, "avgElement"):
-            logger.error( f"theory prediction {theorypred.analysisId()} has no average element! why??" )
+        dataset = datasetPrediction.dataset
+        avgSMS = datasetPrediction.averageSMS
+        xsec = datasetPrediction.xsection
+        if avgSMS is None:
+            logger.error( f"dataset prediction for {dataset.globalInfo.id} has no average SMS! why??" )
+            return None
+        if xsec is None or xsec.asNumber(fb) <= 0.:
             return None
 
-        eul = theorypred.dataset.getUpperLimitFor(
-            element=theorypred.avgElement, txnames=theorypred.txnames, evaluationType=apriori
-        )
-        if eul is None:
+        eul = dataset.getUpperLimitFor(sms=avgSMS,
+                    txnames=datasetPrediction.txnames, evaluationType=apriori )
+        ul = dataset.getUpperLimitFor(sms=avgSMS,
+                    txnames=datasetPrediction.txnames, evaluationType=observed )
+        if eul is None or ul is None:
             return None
-        eul = eul / theorypred.xsection
-        ul = theorypred.dataset.getUpperLimitFor(
-            element=theorypred.avgElement, txnames=theorypred.txnames,
-            evaluationType=observed) / theorypred.xsection
-        kwargs = { "upperLimitOnMu": float(ul),
-                    "expectedUpperLimitOnMu": float(eul),
+        kwargs = { "upperLimitOnMu": float((ul/xsec).asNumber()),
+                    "expectedUpperLimitOnMu": float((eul/xsec).asNumber()),
                     "corr": corr }
         computer = TruncatedGaussians ( **kwargs )
         return computer
@@ -307,9 +308,12 @@ class CompRetriever:
 class SimpleUpperLimitComputer:
     """
     A simple wrapper to return statistical information for upper limit results.
-    Note that only a limited set of methods are implemented, since they are not defined for upper limit results.    
+    Note that only a limited set of methods are implemented, since they are not defined for upper limit results.
     """
-    
+
+    # No likelihood is available for upper limit results
+    hasLikelihood = False
+
     def __init__ ( self, datasetPrediction):
         """
         initialise the DataSetPredictions with all relevant information
@@ -370,8 +374,8 @@ class SimpleUpperLimitComputer:
         """
         return self.datasetPrediction.xsection
 
-    def getMostSentiveComputer(self):
-
+    def getMostSensitiveModel(self) -> None:
+        """ There are no statistical models for upper limit results """
         return None
 
 class StatsComputer:
@@ -380,31 +384,61 @@ class StatsComputer:
     getting the most sensitive model, etc
     """
 
-    def __init__ ( self, subComputers : list, allowNegativeSignals : bool = False ):
+    # Likelihood-based methods (nll, CLs, ...) are available
+    hasLikelihood = True
+
+    def __init__ ( self, subComputers : list, allowNegativeSignals : bool = False,
+                   xsection : Optional[UnitXSec] = None ):
         """
          Initialise. allowNegativeSignals is true if its true for all
          subcomputers.
+
+        :param xsection: total signal cross-section to be used when it cannot
+                         be obtained from the most sensitive model (e.g. if the
+                         upper limit computation failed or the sub computer
+                         does not provide it).
         """
         self.subComputers = subComputers
         self.allowNegativeSignals = allowNegativeSignals
+        self.xsection = xsection
         for computer in self.subComputers:
             computer.allowNegativeSignals = self.allowNegativeSignals
 
+    @staticmethod
+    def _combinedSRs(globalInfo, statsModels : dict) -> set:
+        """
+        Returns the set of (SModelS) dataset IDs which appear in
+        at least one of the region sets with a statistical model.
+        """
+        regionMappings = getattr(globalInfo, "regionMappings", None)
+        srIDs = set()
+        for regionSet in statsModels:
+            for region in globalInfo.regionSets.get(regionSet, []):
+                if regionMappings is not None:
+                    region = regionMappings[region]['smodels']
+                srIDs.add(region)
+        return srIDs
+
     @classmethod
-    def forDataSetPredictions(cls, datasetPredictions: list, 
+    def forDataSetPredictions(cls, datasetPredictions: list,
                               statsModels : Union[dict,None],
-                              deltas_rel: Optional[float] = None) -> Union[None,'StatsComputer',
+                              deltas_rel: Optional[float] = None,
+                              dataset : Optional[CombinedDataSet] = None ) -> Union[None,'StatsComputer',
                                                                            'SimpleUpperLimitComputer']:
 
-        """Construct a StatsComputer from a TheoryPrediction.
-        
-        Inspects the data type and statistical model of the theory
-        prediction and delegates to the appropriate sub-computer factory
-        (SL, pyhf, NN, truncated Gaussian, or analyses combination).
+        """Construct a StatsComputer from a list of DataSetPrediction objects.
+
+        Inspects the data type and statistical model of the dataset
+        predictions and delegates to the appropriate sub-computer factory
+        (SL, pyhf, NN or truncated Gaussian).
 
         :param datasetPredictions: a list of DataSetPrediction objects
         :param statsModels: a dictionary of statistical models
         :param deltas_rel: the relative delta for the statistical analysis
+        :param dataset: the CombinedDataSet holding *all* the datasets
+                        (including the ones without signal) of the
+                        experimental result. Required when combining
+                        multiple datasets.
         :returns: a StatsComputer instance, or None if no suitable computer can be built
         """
 
@@ -428,25 +462,32 @@ class StatsComputer:
             if len(datasetPredictions) != 1:
                 raise SModelSError(f"StatsComputers can only handle a single upper limit result, not {len(datasetPredictions)}!.")
             from smodels.base.runtime import experimentalFeature
-            if experimentalFeature( "truncatedGaussians" ):
-                computer = CompRetriever.forTruncatedGaussian(datasetPredictions[0])
-                return cls(subComputers=[computer], allowNegativeSignals=computer.allowNegativeSignals)
-            else:
-                return SimpleUpperLimitComputer(datasetPrediction=datasetPredictions[0])
+            dsPred = datasetPredictions[0]
+            if experimentalFeature( "truncatedgaussians" ):
+                computer = CompRetriever.forTruncatedGaussian(dsPred)
+                if computer is not None:
+                    return cls(subComputers=[computer],
+                               allowNegativeSignals=computer.allowNegativeSignals,
+                               xsection=dsPred.xsection)
+            return SimpleUpperLimitComputer(datasetPrediction=dsPred)
 
 
         # Fetch a (trivial) statsComputer for a single efficiency map result
         elif dataType == 'efficiencyMap' and len(datasetPredictions) == 1:
-            dataset = datasetPredictions[0].dataset
-            nsigDict = {dataset.getID(): datasetPredictions[0].computeNsig()}
-            computer = CompRetriever.forSingleBin(regionSet=dataset.getID(),dataset=dataset,
-                                                nsigDict=nsigDict)
-            
-            return  cls(subComputers=[computer], allowNegativeSignals=computer.allowNegativeSignals)
+            dsPred = datasetPredictions[0]
+            ds = dsPred.dataset
+            nsigDict = {ds.getID(): dsPred.computeNsig()}
+            computer = CompRetriever.forSingleBin(regionSet=ds.getID(),dataset=ds,
+                                                nsigDict=nsigDict, deltas_rel=deltas_rel,
+                                                lumi=ds.getLumi())
+
+            return  cls(subComputers=[computer], allowNegativeSignals=computer.allowNegativeSignals,
+                        xsection=dsPred.xsection)
 
         # Fetch a statsComputer for a combination of efficiency map results with statistical models
         elif dataType == 'efficiencyMap' and statsModels:
-            dataset = datasetPredictions[0].dataset
+            if not isinstance(dataset, CombinedDataSet):
+                raise SModelSError("A CombinedDataSet (with all the datasets of the experimental result) is required to combine multiple datasets")
             # Build a dictionary with the predictions for each signal region
             srNsigDictAll = { dp.dataset.getID(): dp.computeNsig() for dp in datasetPredictions }
             for regionSet,modelList in statsModels.items():
@@ -481,8 +522,20 @@ class StatsComputer:
             raise SModelSError(f"Unknown data type {dataType} for dataset predictions")
 
 
+        if len(computerList) == 0:
+            return None
+
+        # Total cross-section of the combined signal regions, used in case it
+        # can not be obtained from the most sensitive model
+        combinedSRs = cls._combinedSRs(dataset.globalInfo, statsModels)
+        xsection = 0.*fb
+        for dp in datasetPredictions:
+            if dp.dataset.getID() in combinedSRs:
+                xsection += dp.xsection
+
         allowNegativeSignals = all([comp.allowNegativeSignals for comp in computerList])
-        return cls(subComputers=computerList, allowNegativeSignals=allowNegativeSignals)
+        return cls(subComputers=computerList, allowNegativeSignals=allowNegativeSignals,
+                   xsection=xsection)
 
     @classmethod
     def forAnalysisCombination(cls, theoryPredictions: list, deltas_rel: Optional[float] = None) -> Union[None,'StatsComputer']:
@@ -498,7 +551,8 @@ class StatsComputer:
         CompRetriever = getCompRetrieverModule()
 
         computerList = []
-        if all(tp.statsComputer != 'N/A' for tp in theoryPredictions):
+        # Only combine if all theory predictions have a likelihood
+        if all(getattr(tp.statsComputer, "hasLikelihood", False) for tp in theoryPredictions):
                 computer = CompRetriever.forAnalysesComb(theoryPredictions,
                                                          deltas_rel)
                 computerList.append(computer)
@@ -579,7 +633,8 @@ class StatsComputer:
         for subComputer in self.subComputers:
             if subComputer is None:
                 continue
-            if subComputer.dataType in [ "pyhf", "truncGaussian", "analysesComb", "nn" ]:
+            # (truncated gaussians do not define a dataType)
+            if getattr(subComputer, "dataType", "truncGaussian") in [ "pyhf", "truncGaussian", "analysesComb", "nn" ]:
                 continue
             subComputer.likelihoodComputer.transform ( evaluationType )
 
@@ -590,7 +645,7 @@ class StatsComputer:
         for subComputer in self.subComputers:
             if subComputer is None:
                 continue
-            if subComputer.dataType in [ "pyhf", "truncGaussian", "analysesComb" ]:
+            if getattr(subComputer, "dataType", "truncGaussian") in [ "pyhf", "truncGaussian", "analysesComb" ]:
                 continue
             subComputer.model = subComputer.origModel
 
@@ -657,8 +712,9 @@ class StatsComputer:
             msm = self.subComputers[0]
         else:
             msm = self.getMostSensitiveModel()
-        if msm is None:
-            return 0.*fb
+        if msm is None or not hasattr(msm, "getTotalXSec"):
+            # Use the default cross-section, if defined
+            return self.xsection
         return msm.getTotalXSec()
 
     @lru_cache
@@ -677,10 +733,12 @@ class StatsComputer:
         
         ulmu = self.getUpperLimitOnMu(
                    evaluationType = evaluationType, nSigma = nSigma, **kwargs )
-        if ulmu == None or not limit_on_xsec:
+        if ulmu is None or not limit_on_xsec:
             return ulmu
-        
-        ret = ulmu*self.getXSec()
+        xsec = self.getXSec()
+        if xsec is None:
+            return None
+        ret = ulmu*xsec
         return ret
 
     def getUpperLimitOnMu ( self, evaluationType : NllEvalType,
@@ -718,12 +776,14 @@ class StatsComputer:
         for k,v in kwargs.items():
             if k not in [ "pmSigma" ]:
                 logger.error ( f"unknown argument {k} in theoryPrediction.getRValue()" )
-        upperLimit = self.getUpperLimit(evaluationType, nSigma = nSigma, **kwargs )
-        if upperLimit is None or upperLimit.asNumber(fb) == 0.0:
+        upperLimit = self.getUpperLimit(evaluationType, nSigma = nSigma,
+                                        limit_on_xsec = True, **kwargs )
+        xsec = self.getXSec()
+        if xsec is None or upperLimit is None or upperLimit.asNumber(fb) == 0.0:
             r = None
             return r
         else:
-            r = (self.getXSec()/upperLimit).asNumber()
+            r = (xsec/upperLimit).asNumber()
             return r
 
 if __name__ == "__main__":

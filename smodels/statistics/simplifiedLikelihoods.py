@@ -1085,13 +1085,20 @@ class SLUpperLimitComputer:
         :returns: upper limit on the signal strength multiplier mu
         """
 
+        # If the upper limits have been provided (e.g. by the dataInfo
+        # of a single bin result), use them directly
         if nSigma == 0:
-            if evaluationType == observed and self.data.upperLimit is not None:
-                return self.data.upperLimit/self.getTotalXSec()
-                
-            if evaluationType != observed and self.data.expectedUpperLimit is not None:
-                return self.data.expectedUpperLimit/self.getTotalXSec()
-            
+            data = self.likelihoodComputer.origModel
+            if evaluationType == observed:
+                ul = getattr(data, "upperLimit", None)
+            else:
+                ul = getattr(data, "expectedUpperLimit", None)
+            if ul is not None and getattr(data, "lumi", None) is not None:
+                xsec = self.getTotalXSec()
+                if xsec.asNumber() == 0.:
+                    return None
+                return float((ul/xsec).asNumber())
+
         if "pmSigma" in kwargs: #  and kwargs["pmSigma"] == 0:
             kwargs.pop ( "pmSigma" )
         if len ( kwargs ) > 0:

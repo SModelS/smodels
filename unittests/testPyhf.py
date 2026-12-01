@@ -409,10 +409,10 @@ class PyhfTest(unittest.TestCase):
             if predList:
                 dataSetResults.append(predList)
 
-        combinedRes = _getCombinedResultFor(dataSetResults,expResult)
-        combinedRes.setStatsComputer()
+        # _getCombinedResultFor returns a TheoryPredictionList with a single entry
+        combinedRes = _getCombinedResultFor(dataSetResults,expResult)[0]
 
-        patch = combinedRes._statsComputer.subComputers[0].patch
+        patch = combinedRes.statsComputer.subComputers[0].patch
 
         with open('patch_2018-16.json','r') as f:
             patch_ref = json.load(f)
