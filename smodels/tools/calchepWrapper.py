@@ -21,6 +21,7 @@ from the template smodels/etc/calchep2slha.cfg plus the options given to run().
 
 import os
 import sys
+import difflib
 import shutil
 import hashlib
 import subprocess
@@ -471,54 +472,84 @@ def readSLHAParameters(slhaFile: str, varNames: list,
     :param slhaMap: optional explicit mapping, see above
     :returns: dictionary {CalcHEP parameter name: value}
     """
+
     if not os.path.isfile(slhaFile):
         raise SModelSError(f"SLHA file {slhaFile} not found")
     smap = _normalizeMap(slhaMap)
     varSet = set(varNames)
-    lower = {}
+    lower = {} # Store all variables which have the same lower case representation
     for v in varNames:
-        lower.setdefault(v.lower(), []).append(v)
+        lower.setdefault(v.lower(), [])
+        lower[v.lower()].append(v)
+
     for target in smap.values():
         if target not in varSet:
             raise SModelSError(f"slhaMap: '{target}' is not an independent parameter of the model")
 
+    def guess_calchep_variable(var_name,force=False):
+        """
+        Try to guess the CalcHEP variable name from the SLHA variable name.
+        """
+
+        if var_name in varSet:
+            return var_name
+        elif var_name in smap:
+            return smap[var_name]
+        elif var_name.lower() in lower:
+            new_var = lower[var_name.lower()]
+            if len(new_var) == 1:
+                return new_var[0]
+        
+        # If no clear match was found and force=True, force the closest match
+        if force:
+            match = difflib.get_close_matches(var_name, varSet,
+                                               n=1, cutoff=0.0)[0]
+            score = difflib.SequenceMatcher(None, var_name, match).ratio()
+            match_lower = difflib.get_close_matches(var_name.lower(), lower.keys(),
+                                                    n=1, cutoff=0.0)[0]
+            score_lower = difflib.SequenceMatcher(None, var_name.lower(), 
+                                                  match_lower).ratio()
+
+            if score_lower < score:
+                best_match = match
+                best_score = score
+            else:
+                best_match = lower[match_lower][0]
+                best_score = score_lower
+
+            if best_score < 0.6:
+                logger.warning(f"Variable {var_name} matched to {best_match} with low score. Check the mapping!\n")
+
+            return best_match
+        return None
+
+        
     with open(slhaFile) as f:
         _, sections = _splitSLHA(f.read())
 
-    params, origin, usedKeys = {}, {}, set()
-
-    def assign(posKey, comment, value):
-        cname = comment.split()[0].rstrip(":,") if comment.split() else ""
-        target, how = None, None
-        if posKey in smap:
-            target, how = smap[posKey], "map"
-            usedKeys.add(posKey)
-        elif cname and cname in smap:
-            target, how = smap[cname], "map"
-            usedKeys.add(cname)
-        elif cname in varSet:
-            target, how = cname, "name"
-        elif cname and len(lower.get(cname.lower(), [])) == 1:
-            target, how = lower[cname.lower()][0], "name (case-insensitive)"
-        if target is None:
-            return
-        if target in params and params[target] != value:
-            logger.warning(f"parameter {target} set twice in {slhaFile} ({origin[target]} and "
-                           f"{posKey}); using the last value {value}")
-        params[target] = value
-        origin[target] = posKey
-        logger.debug(f"{posKey} ({cname}) -> {target} = {value} [{how}]")
+    params = {}
 
     for sec in sections:
         header = sec["lines"][0]
         if sec["kind"] == "DECAY":
-            tokens = header.split("#")[0].split()
-            comment = header.split("#", 1)[1] if "#" in header else ""
+            if '#' in header:
+                tokens,comment = header.split("#",1)
+                tokens = tokens.split()
+            else:
+                tokens = header.split()
+                comment = ""
+            
             if len(tokens) > 2 and _isNumber(tokens[2]):
-                assign(f"DECAY:{sec['key']}", comment, float(tokens[2]))
+                var_name = f"DECAY:{sec['key']}"
+                ch_name = guess_calchep_variable(var_name,force=False)
+                value = float(tokens[2])
+                if ch_name is not None:
+                    params[ch_name] = value
             continue
+
         if sec["kind"] != "BLOCK" or sec["key"][0] == "QNUMBERS":
             continue
+        
         block = sec["key"][0]
         for line in sec["lines"][1:]:
             data, _, comment = line.partition("#")
@@ -526,14 +557,19 @@ def readSLHAParameters(slhaFile: str, varNames: list,
             if len(tokens) < 2 or not all(_isNumber(t) for t in tokens):
                 continue
             indices = [str(int(float(t))) for t in tokens[:-1]]
-            assign(f"{block}:{':'.join(indices)}", comment, float(tokens[-1]))
+            var_name = f"{block}:{':'.join(indices)}"
+            var_name_fallback = comment.split()[0].rstrip(":,") if comment.split() else ""
+            value = float(tokens[-1])
+            ch_name = guess_calchep_variable(var_name)
+            if ch_name is None and var_name_fallback:
+                ch_name = guess_calchep_variable(var_name_fallback,force=True)
 
-    unused = set(smap) - usedKeys
-    if unused:
-        logger.warning(f"slhaMap entries not found in {slhaFile}: {', '.join(sorted(unused))}")
+            params[ch_name] = value
+        
+            logger.debug(f"{var_name} ({var_name_fallback}) -> {ch_name} = {value}")
+   
     if params:
-        logger.info(f"read {len(params)} parameters from {slhaFile}: " +
-                    ", ".join(f"{k}={v:g}" for k, v in params.items()))
+        logger.info(f"read {len(params)} parameters from {slhaFile}")
     else:
         logger.warning(f"no model parameters identified in {slhaFile}")
     return params

@@ -13,15 +13,15 @@ It relies only on the CalcHEP libraries.
 
 ## Layout and installation
 
-This folder is organised like `smodels/lib/pythia8`:
+This folder is organised as:
 
 | file | role |
 |---|---|
-| `calchepversion` | CalcHEP version to install (3.9.2) |
+| `calchepversion` | CalcHEP version to install |
 | `installer.py` | fetches `calchep_<version>.tgz` (uses a local copy if present, otherwise downloads it from theory.sinp.msu.ru), extracts it and compiles CalcHEP |
 | `calchep2slha.c`, `hadronXsec.c/.h` | the interface, compiled into the `calchep2slha` executable |
 | `Makefile` | runs the installer, then builds `calchep2slha` |
-| `calchep_<version>/` | the CalcHEP installation (created by the installer, not in git) |
+| `calchep_<version>/` | the CalcHEP installation (created by the installert) |
 | `examples/` | example parameter file |
 
 The wrapper is `smodels/tools/calchepWrapper.py`, and the default configuration is
