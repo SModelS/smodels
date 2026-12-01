@@ -111,6 +111,9 @@ class TheoryPrediction(object):
         self._statsModels = None
         self._xsection = None
         self._conditions = None
+        self.smsList = []
+        self.txnames = set([])
+        self.avgSMS = None
 
         # Define dummy temporary methods which always return None.
         # These will be replaced by the actual methods if a statsComputer is defined and provides the corresponding methods.
@@ -121,8 +124,6 @@ class TheoryPrediction(object):
             if len(self.datasetPredictions) > 1 and not isinstance(self.dataset, CombinedDataSet):
                 raise SModelSError("A CombinedDataSet must be provided for theory predictions with multiple predictions")
 
-            self.txnames = set([])
-            self.smsList = []
             avgSMSlist = []
             for dp in self.datasetPredictions:
                 self.txnames.update(dp.txnames)
@@ -132,9 +133,7 @@ class TheoryPrediction(object):
             # If so, keep it in the theoryPrediction, otherwise set to None
             if uniqueSMS:
                 avgSMS = avgSMSlist[0]
-            else:
-                avgSMS = None
-            self.avgSMS = avgSMS
+                self.avgSMS = avgSMS
 
             # Define the statsComputer for the theory prediction, which is used to compute the likelihoods and upper limits
             self.setStatsComputer()
