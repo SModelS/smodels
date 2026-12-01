@@ -50,6 +50,10 @@ class SpeyModelFacade:
         self.likelihoodComputer = self
         self.allowNegativeSignals = False
         self.totalXsec = totalXsec
+        # official (observed/expected) upper limits on the cross-section,
+        # set e.g. for single bin results from the dataInfo
+        self.upperLimit = None
+        self.expectedUpperLimit = None
 
     def nll_min ( self, evaluationType : NllEvalType = observed,
                   allowNegativeSignals : bool = False,
@@ -100,6 +104,18 @@ class SpeyModelFacade:
 
     def getUpperLimitOnMu ( self, evaluationType : NllEvalType = observed,
             nSigma : int = 0, **kwargs ) -> float:
+        # If the upper limits have been provided (e.g. by the dataInfo
+        # of a single bin result), use them directly
+        if nSigma == 0:
+            if evaluationType == observed:
+                ul = self.upperLimit
+            else:
+                ul = self.expectedUpperLimit
+            if ul is not None and self.totalXsec is not None:
+                if self.totalXsec.asNumber() == 0.:
+                    return None
+                return float((ul/self.totalXsec).asNumber())
+
         exp = self.translateExpectationType ( evaluationType )
         expected_pvalue = "nominal"
         if nSigma != 0:
@@ -260,6 +276,8 @@ class SpeyRetriever:
         name = dataset.dataInfo.dataId
         xsec = nsig / dataset.globalInfo.lumi
         facade = SpeyModelFacade ( speyModel, "1bin", name, xsec )
+        facade.upperLimit = getattr(dataset.dataInfo, "upperLimit", None)
+        facade.expectedUpperLimit = getattr(dataset.dataInfo, "expectedUpperLimit", None)
         return facade
 
     @classmethod
