@@ -51,7 +51,7 @@ class StatisticsTest(unittest.TestCase):
             chi2dir = llhdcomp.chi2()
             print("llhd direct", llhddir, chi2dir)
             computer = TruncatedGaussians ( ulobs, ulexp, nsig )
-            ret = math.exp ( - computer.nll ( poi_test=1.0 ) )
+            ret = math.exp ( - computer.nll ( mu=1.0 ) )
             llhdlim,_,_ = ret["llhd"], ret["muhat"], ret["sigma_mu"]
             chi2lim = computer.chi2 ( llhdlim )
             print("llhd from limits", llhdlim, chi2lim)
@@ -94,7 +94,7 @@ class StatisticsTest(unittest.TestCase):
         for nsig in [0, 5]:
             for allowNegatives in [False, True]:
                 computer = TruncatedGaussians ( 4.5, 5.45, corr=0. )
-                llhdlim = math.exp ( - computer.nll ( poi_test=nsig,
+                llhdlim = math.exp ( - computer.nll ( mu=nsig,
                        allowNegativeSignals = allowNegatives ) )
                 ret = computer.nll_min ( allowNegativeSignals = allowNegatives )
                 muhat, sigma_mu = ret["muhat"], ret["sigma_mu"]
@@ -111,7 +111,7 @@ class StatisticsTest(unittest.TestCase):
         for nsig in [0, 3, 5]:
             for x in [0.0, 0.6]:
                 computer = TruncatedGaussians ( 8.52, 6.18, corr = x )
-                llhdlim = math.exp ( - computer.nll ( poi_test =nsig, allowNegativeSignals=False ) )
+                llhdlim = math.exp ( - computer.nll ( mu =nsig, allowNegativeSignals=False ) )
                 ret = computer.nll_min ( )
                 muhat, sigma_mu = ret["muhat"], ret["sigma_mu"]
                 c = comparisons[x][nsig]
@@ -130,9 +130,9 @@ class StatisticsTest(unittest.TestCase):
         # ulobsmu should roughly equal sqrt(100*2 / 35. + ( 110 -100 ) / 35. = 85
         self.assertAlmostEqual ( ulobsmu, 0.834560746, 3 )
         llhdcomp = SLLikelihoodComputer(m)
-        llhddir = math.exp ( - llhdcomp.nll(poi_test=1.0) )
+        llhddir = math.exp ( - llhdcomp.nll(mu=1.0) )
         computer = TruncatedGaussians ( ulobsmu, ulexpmu )
-        llhdlim = math.exp ( - computer.nll ( poi_test=1.0 ) )
+        llhdlim = math.exp ( - computer.nll ( mu=1.0 ) )
         ret = computer.nll_min ( )
         # muhat should roughly sit at ulobsmu - ulexpmu = 0.237
         self.assertAlmostEqual ( ret["muhat"], 0.23311, 3 )
@@ -178,7 +178,7 @@ class StatisticsTest(unittest.TestCase):
 
         llhds = []
         for muval in numpy.arange(0.0, 0.2, 0.02):
-            llhd = prediction.nll(poi_test=muval)
+            llhd = prediction.nll(mu=muval)
             if llhd != None:
                 llhd = math.exp ( - llhd )
             llhds.append ( llhd )
@@ -201,7 +201,7 @@ class StatisticsTest(unittest.TestCase):
 
         c = 0.0
         for muval in numpy.arange(0.0, 0.2, 0.02):
-            llhd = math.exp ( - prediction.nll(poi_test=muval) )
+            llhd = math.exp ( - prediction.nll(mu=muval) )
             c += llhd
         # self.assertAlmostEqual( math.exp ( -prediction.nll() ), 1.563288e-35, 3)
         self.assertAlmostEqual( prediction.nll(), 80.14368695928977, 3)
@@ -227,7 +227,7 @@ class StatisticsTest(unittest.TestCase):
         nsig = (pred_signal_strength * expRes.globalInfo.lumi).asNumber()
         m = SLData(4, 2.2, 1.1**2, None, nsignal=nsig, deltas_rel=0.2)
         computer = SLLikelihoodComputer(m)
-        dll =computer.nll(poi_test=1.0)
+        dll =computer.nll(mu=1.0)
         self.assertAlmostEqual(dll, 25.091652032938583, places=2)
 
     def testZeroLikelihood(self):
@@ -235,7 +235,7 @@ class StatisticsTest(unittest.TestCase):
         nsig = 2
         m = SLData(1e20, 2.2, 1.1**2, None, nsignal=nsig, deltas_rel=0.2)
         computer = SLLikelihoodComputer(m)
-        nll = computer.nll(poi_test=1.0)
+        nll = computer.nll(mu=1.0)
         true_nll = 2.2430540749864315e+21
         self.assertAlmostEqual( nll, true_nll, delta = true_nll*1e-5 )
         dchi2 = computer.chi2( )
@@ -776,7 +776,7 @@ class StatisticsTest(unittest.TestCase):
             computer = SLLikelihoodComputer(m)
 
             # likelihood as computed by statistics module:
-            likelihood_actual = math.exp ( - computer.nll(poi_test=1. ) )
+            likelihood_actual = math.exp ( - computer.nll(mu=1. ) )
             if not likelihood_actual == None and not np.isnan(likelihood_actual):
                 likelihood_actual = self.round_to_sign(likelihood_actual, 4)
 

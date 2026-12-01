@@ -580,8 +580,8 @@ class StatsComputer:
             return {}
         nll_min = ret[ "nll_min" ]
 
-        nllbsm = self.nll ( poi_test = 1., evaluationType=evaluationType )
-        nllsm = self.nll ( poi_test = 0., evaluationType=evaluationType )
+        nllbsm = self.nll ( mu = 1., evaluationType=evaluationType )
+        nllsm = self.nll ( mu = 0., evaluationType=evaluationType )
         ret["nllbsm"] = nllbsm
         ret["nllsm"] = nllsm
         if check_for_maxima:
@@ -597,8 +597,8 @@ class StatsComputer:
                 ret["muhat"] = 1.0
         return ret
 
-    @roundCache(argname='poi_test',argpos=1,digits=mu_digits)
-    def nll ( self, poi_test : float = 1.0, evaluationType : NllEvalType = observed,
+    @roundCache(argname='mu',argpos=1,digits=mu_digits)
+    def nll ( self, mu : float = 1.0, evaluationType : NllEvalType = observed,
               asimov : Union[None,float] = None, **kwargs  ) -> Union[None,float]:
         """ simple frontend to individual computers """
         msm = self.getMostSensitiveModel()
@@ -607,7 +607,7 @@ class StatsComputer:
         # kwargs = { "evaluationType": evaluationType, "asimov": asimov }
         if msm is None:
             return None
-        ret = msm.nll ( poi_test, **kwargs)
+        ret = msm.nll ( mu, **kwargs)
         return ret
 
     def nllsm( self, evaluationType : NllEvalType = observed,
@@ -628,11 +628,11 @@ class StatsComputer:
         return llhDict["muhat"]
 
 
-    def likelihood ( self, poi_test : float = 1.0, evaluationType : NllEvalType = observed,
+    def likelihood ( self, mu : float = 1.0, evaluationType : NllEvalType = observed,
                   return_nll : bool = True, asimov : Union[None,float] = None,
                   **kwargs ) -> Union[None,float]:
         """ convenience function, should become obsolete longterm """
-        nll = self.nll ( poi_test, evaluationType, asimov, **kwargs )
+        nll = self.nll ( mu, evaluationType, asimov, **kwargs )
         return exponentiateNLL ( nll, doIt = not return_nll )
 
     def nllToLikelihood ( self, nll : Union[None,float], return_nll : bool ) -> Union[None, float]:
@@ -641,8 +641,8 @@ class StatsComputer:
             return nll
         return np.exp ( - nll ) if nll is not None else None
 
-    @roundCache(argname='poi_test',argpos=1,digits=mu_digits)
-    def CLs ( self, poi_test : float = 1.,
+    @roundCache(argname='mu',argpos=1,digits=mu_digits)
+    def CLs ( self, mu : float = 1.,
               evaluationType : NllEvalType=observed,
               **kwargs ) -> Union[float,None]:
         """ compute CLs value for a given value of the poi """
@@ -652,7 +652,7 @@ class StatsComputer:
             return None
 
         if hasattr ( msm , "CLs" ):
-            return msm.CLs ( poi_test,
+            return msm.CLs ( mu,
                     evaluationType = evaluationType, **kwargs )
         return None
 

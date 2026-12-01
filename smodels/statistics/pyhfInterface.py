@@ -431,11 +431,11 @@ class PyhfUpperLimitComputer:
         # self.checkPyhfVersion()
         self.welcome()
 
-    def totalYieldsFromSignals ( self, poi_test : float ) -> list :
+    def totalYieldsFromSignals ( self, mu : float ) -> list :
         """ given the signal yields self.nsignals, return the total
         yields, signal + background. mostly needed for debugging.
 
-        :param poi_test: signal strength multiplier to test
+        :param mu: signal strength multiplier to test
         :returns: list of total yields
         """
         yields = {}
@@ -472,7 +472,7 @@ class PyhfUpperLimitComputer:
             region = self.data.globalInfo.regionMappings[regionName]
             pyhfname = region["pyhf"]
             region_type = region["type"]
-            S = signal * poi_test
+            S = signal * mu
             if region_type == "CR":
                 if not pyhfname in observations:
                     observations[pyhfname]=0.

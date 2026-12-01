@@ -222,7 +222,7 @@ class NNUpperLimitComputer:
         nll_*_mu0 == nll_*_mu1. check for this.
         """
         tolerance = 3e-2 # FIXME eventually we need to lower this number
-        nlls = self._actual_nll ( poi_test = 0. )
+        nlls = self._actual_nll ( mu = 0. )
         errors = {}
         for label in [ "nll_exp", "nll_obs", "nllA_exp", "nllA_obs" ]:
             nll0, nll1 = nlls[f"{label}_0"], nlls[f"{label}_1"]
@@ -231,11 +231,11 @@ class NNUpperLimitComputer:
             if err > tolerance:
                 raise SModelSError ( f"error for {self.name} {label} for mu=0 is too large: {err:.2g}>{tolerance:.1g}" )
 
-    def totalYieldsFromSignals ( self, poi_test : float ) -> dict :
+    def totalYieldsFromSignals ( self, mu : float ) -> dict :
         """ given the signal yields self.nsignals, return the total
         yields, signal + background
 
-        :param poi_test: signal strength multiplier to test
+        :param mu: signal strength multiplier to test
         :returns: list of total yields
         """
 
@@ -251,7 +251,7 @@ class NNUpperLimitComputer:
                 assert realname in self.nsignals, \
                   f"nnInterface: cannot find sr name {realname} in '{' '.join(self.nsignals.keys())}'"
             # smodelsname = self.data.globalInfo
-            signal = float ( self.nsignals[realname]*poi_test )
+            signal = float ( self.nsignals[realname]*mu )
             if self.isControlRegion ( srname ):
                 if hasattr ( self.data.globalInfo, "includeCRs" ) and self.data.globalInfo.includeCRs == False:
                     continue
@@ -263,7 +263,7 @@ class NNUpperLimitComputer:
         return yields
 
     @roundCache(argname='mu',argpos=1,digits=mu_digits)
-    def _actual_nll(self, poi_test : float,
+    def _actual_nll(self, mu : float,
         outputType : Optional[str] = None ) -> Optional[Union[dict, float]]:
         """ the method that really wraps around the llhd computation.
         :param outputType: if None return dictionary with all
@@ -272,12 +272,12 @@ class NNUpperLimitComputer:
         :returns: dictionary with nlls, obs and exp, mu=0 and 1
         """
         try:
-            poi_test = poi_test[0]
+            mu = mu[0]
         except (TypeError,IndexError):
             pass
 
         # from signal yields compute total yields
-        yields = self.totalYieldsFromSignals( poi_test )
+        yields = self.totalYieldsFromSignals( mu )
         ret = self.adaptor.predict(yields, yields_are_signal_yields = False )
 
         if outputType == None:
@@ -349,32 +349,32 @@ class NNUpperLimitComputer:
         ret = self._actual_nll(mu)
         if ret == None:
             return None
-        poi_test = 1
+        muLabel = 1
         if abs(mu)<1e-6:
-            poi_test = 0
+            muLabel = 0
         # evaluationType == observed and \
         if pmSigma != 0 and "sigma_obs" not in ret:
             ## probably we fell back to pyhf likelihoods,
             # so we return Nones
             return None
-        # print ( f"@@0 getting nll asimov={asimov} mu={poi_test} etype={evaluationType}" )
+        # print ( f"@@0 getting nll asimov={asimov} mu={muLabel} etype={evaluationType}" )
         if evaluationType == observed:
             if asimov not in [ None ]:
-                c_label = f'nllA_obs_{poi_test}'
+                c_label = f'nllA_obs_{muLabel}'
                 s_label = "sigma_obsA"
             else:
-                c_label = f'nll_obs_{poi_test}'
+                c_label = f'nll_obs_{muLabel}'
                 s_label = "sigma_obs"
         elif evaluationType == aposteriori:
             ## when asked for a posteriori, we return nllA_obs_1
-            c_label = f'nllA_obs_{poi_test}'
+            c_label = f'nllA_obs_{muLabel}'
             s_label = "sigma_obsA"
         else: # evaluationType = apriori
             if asimov not in [ None ]:
-                c_label = f'nllA_exp_{poi_test}'
+                c_label = f'nllA_exp_{muLabel}'
                 s_label = "sigma_expA"
             else:
-                c_label = f'nll_exp_{poi_test}'
+                c_label = f'nll_exp_{muLabel}'
                 s_label = "sigma_exp"
         nll = ret[ c_label ]
         if pmSigma != 0:
