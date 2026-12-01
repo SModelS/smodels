@@ -57,6 +57,30 @@ class CppTest(unittest.TestCase):
             f.write ( f"{i}\n" )
         f.close()
 
+    def normalizeUnits(self, line : str) -> str:
+        """ convert every "<number> [<unit>]" in line to a canonical unit
+        (fb for cross sections, GeV for energies), so that lines
+        differing only by the choice of units compare as equal """
+        import re
+        from smodels.base import physicsUnits
+
+        def convert(match):
+            value, unitName = match.group(1), match.group(2)
+            unit = getattr(physicsUnits, unitName, None)
+            if unit is None:
+                return match.group(0)
+            quantity = float(value) * unit
+            for canonical, name in [(physicsUnits.fb, "fb"),
+                                    (physicsUnits.GeV, "GeV")]:
+                try:
+                    return f"{quantity.asNumber(canonical):.6E} [{name}]"
+                except Exception:
+                    continue
+            return match.group(0)
+
+        number = r"([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)"
+        return re.sub(number + r"\s*\[\s*([A-Za-z]+)\s*\]", convert, line)
+
     def runExample(self):
         """ now run the example """
         from databaseLoader import dbpath
@@ -76,6 +100,10 @@ class CppTest(unittest.TestCase):
             lb = l.split("\n")
             b = [ x.strip() for x in lb  if x.strip() and x.strip()[0] != '#'
                  and 'WARNING' not in x and 'INFO' not in x]
+        ## convert all "value [unit]" pairs to common units, so that
+        ## e.g. "1.72E+00 [fb]" and "1.72E-03 [pb]" compare as equal
+        a = [ self.normalizeUnits(x) for x in a ]
+        b = [ self.normalizeUnits(y) for y in b ]
         if len(a) != len(b):
             print ( "Files have different lengths" )
             self.writeDebug( a )
