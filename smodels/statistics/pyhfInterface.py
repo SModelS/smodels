@@ -59,6 +59,12 @@ except ModuleNotFoundError:
     print("[SModelS:pyhfInterface] pyhf import failed. Is the module installed?")
     sys.exit(-1)
 
+try:
+    from smodels.statistics import fast_cls as fast_cls_mod
+except Exception as _e:
+    fast_cls_mod = None
+    print(f"[SModelS:pyhfInterface] fast_cls import failed: {_e}")
+
 ver = pyhf.__version__
 
 pyhfinfo = {
@@ -1196,6 +1202,32 @@ class PyhfUpperLimitComputer:
                 logger.debug(
                     f"no signals were found for {self.data.jsonFileName}" )
                 return None
+
+            # Hack: use fast_cls AsymptoticCLs/SparseHistFactory when available.
+            if fast_cls_mod is not None:
+                try:
+                    ws = self.updateWorkspace(evaluationType=evaluationType)
+                    spec = ws.spec if hasattr(ws, "spec") else ws
+                    backend = "sparse"
+                    try:
+                        calc = fast_cls_mod.AsymptoticCLs(spec, backend=backend)
+                    except Exception:
+                        calc = fast_cls_mod.AsymptoticCLs(spec, backend="pyhf")
+                    obs, exp = calc.upper_limit(level=self.cl)
+                    self._last_fast_cls = calc
+                    if evaluationType == observed and nSigma == 0:
+                        ul = obs
+                    elif evaluationType in [apriori, aposteriori] and nSigma == 0:
+                        ul = exp[2]
+                    else:
+                        idx = 2 + int(nSigma)
+                        idx = max(0, min(4, idx))
+                        ul = exp[idx]
+                    endUL = time.time()
+                    logger.debug( f"getUpperLimitOnMu (fast_cls) elapsed time : {endUL-startUL:1.4f} secs" )
+                    return float(ul)
+                except Exception as e:
+                    logger.warning(f"fast_cls upper limit failed for {self.name}, falling back to pyhf: {e}")
 
             # Rescaling signals so that mu is in [0, 10]
             factor = 3.0
