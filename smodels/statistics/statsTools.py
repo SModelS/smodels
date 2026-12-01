@@ -370,6 +370,10 @@ class SimpleUpperLimitComputer:
         """
         return self.datasetPrediction.xsection
 
+    def getMostSentiveComputer(self):
+
+        return None
+
 class StatsComputer:
     """ this is the stats computer, it takes the subcomputers
     upon construction, and handles all the delegations to them,

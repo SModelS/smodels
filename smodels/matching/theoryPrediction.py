@@ -45,12 +45,12 @@ class DataSetPrediction(object):
         self.averageSMS = averageSMS
         self.smsList = smsList[:]        
         for sms in self.smsList:
-            if sms.txname not in dataset.txnames:
+            if sms.txname not in dataset.txnameList:
                 raise SModelSError(f"Txname {sms.txname} is not present in the dataset.")
             self.txnames.append(sms.txname)
         self.xsection = self.computeXSection()
 
-    def computeXSection(self):
+    def computeXSection(self) -> UnitXSec:
         """
         Compute the total cross-section for the dataset prediction,
         which corresponds to the sum of the contributions of the SMS in self.smsList.
@@ -86,7 +86,7 @@ class TheoryPrediction(object):
     for an analysis.
     """
 
-    def __init__(self, datasetPredictions : Union[None,List[DataSetPrediction]]):
+    def __init__(self, datasetPredictions : List[DataSetPrediction]):
         """
         Initialize the theory prediction object. deltas_rel is meant to be a
         constant.
@@ -94,7 +94,7 @@ class TheoryPrediction(object):
         :param datasetPredictions: list of dataset predictions (List[DataSetPrediction]).
         """
 
-        self.datasetPredictions = datasetPredictions
+        self.datasetPredictions = datasetPredictions[:]
         self.statsComputer = None
         self._xsection = None
         self._conditions = None
@@ -136,7 +136,10 @@ class TheoryPrediction(object):
             return f"{anaId}:{dtype}"
 
         elif dtype == "combined":
-            sc0 = self.statsComputer.getMostSensitiveModel()
+            if self.statsComputer is None:
+                sc0 = None
+            else:
+                sc0 = self.statsComputer.getMostSensitiveModel()
             if sc0 is None:
                 dsId = self.dataId()
                 logger.debug( f"sc0=None in {anaId} dsId: {dsId}" )
@@ -148,7 +151,7 @@ class TheoryPrediction(object):
         return f"{anaId}:{dsId}"
 
     def __str__(self) -> str:
-        ret = f"{self.analysisId()}:{self.totalXsection()}"
+        ret = f"{self.analysisId()}:{self.xsection}"
         return ret
 
     def dataId(self) -> Union[None,str]:
@@ -207,7 +210,7 @@ class TheoryPrediction(object):
         it is computed by the statsComputer.
         """
         if getattr(self, "_xsection", None) is None:
-            self.computeXSection()
+            self._xsection = self.computeXSection()
         return self._xsection
 
     @xsection.setter
@@ -226,7 +229,7 @@ class TheoryPrediction(object):
             self.computeConditions()
         return self._conditions
 
-    def computeXSection(self):
+    def computeXSection(self) -> UnitXSec:
         """
         Compute the total cross-section for the theory prediction.
         If a statsComputer is available (i.e. for EM results), 
@@ -238,7 +241,7 @@ class TheoryPrediction(object):
 
         # If already computed, do nothing
         if getattr(self, "_xsection", None) is not None:
-            return
+            return self._xsection
 
         xsection = None
         statsComputer = self.statsComputer
@@ -250,7 +253,7 @@ class TheoryPrediction(object):
         else:
             xsection = statsComputer.getXSec()
 
-        self._xsection = xsection
+        return xsection
 
     def computeConditions(self):
         """
@@ -317,7 +320,7 @@ class TheoryPrediction(object):
 
         return txnamesWeightsDict
 
-    def whenDefined( function : Callable ) -> Callable:
+    def whenDefined(function : Callable ) -> Callable:
         """
         Returns the function whenever the statistical
         calculation is possible (i.e. when it is possible to define
@@ -325,7 +328,7 @@ class TheoryPrediction(object):
         """
 
         def wrapper(self, *args, **kwargs):
-            if self.statsComputer == 'N/A' or self.statsComputer is None:
+            if self.statsComputer is None:
                 return None
             else:
                 try:
@@ -334,6 +337,17 @@ class TheoryPrediction(object):
                     return None
 
         return wrapper
+
+    @whenDefined
+    def getRValue(self, evaluationType : NllEvalType = observed,
+                  nSigma : int = 0, **kwargs ) -> Union[float,None]:
+        """
+        Get the r value = theory prediction / experimental upper limit
+
+        :param evaluationType: one of: observed, apriori, aposteriori
+        """
+
+        return self.statsComputer.getRValue( evaluationType,nSigma, **kwargs )
 
     @whenDefined
     def nllsm( self, evaluationType : NllEvalType = observed,
@@ -645,16 +659,19 @@ class TheoryPredictionsCombiner(TheoryPrediction):
         else:
             return "combined"
 
-
-    def totalXsection(self) -> UnitXSec:
+    @property
+    def xsection(self) -> UnitXSec:
         """
         Return the total cross-section summed over all combined theory predictions.
         """
-        ret = 0.0 * fb
-        if self.theoryPredictions is not None:
-            for tp in self.theoryPredictions:
-                ret += tp.xsection
-        return ret
+
+        if getattr(self, "_xsection", None) is None:
+            ret = 0.0 * fb
+            if self.theoryPredictions is not None:
+                for tp in self.theoryPredictions:
+                    ret += tp.xsection
+            self._xsection = ret
+        return self._xsection
 
     def getmaxCondition(self) -> float:
         """
