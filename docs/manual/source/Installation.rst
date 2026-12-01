@@ -29,7 +29,11 @@ require:
  * `NLL-fast <http://pauli.uni-muenster.de/~akule_01/nllwiki/index.php/NLL-fast>`_ 1.2 (7 TeV), 2.1 (8 TeV), and 3.1 (13 TeV) (needs a Fortran compiler)
  * `Resummino <https://resummino.hepforge.org>`_ (needs a C++ compiler and gfortran). Moreover, in rpm-based Linux distributions, this tool needs boost, boost-devel, gsl and gsl-devel. For deb-based distributions, libboost-dev and libgsl-dev are required.
 
-The tools themselves, i.e. Pythia6|8, NLL-fast, and/or Resummino need not be installed separately, as the SModelS build system takes care of that (see below). SModelS however expects the tools' dependencies (boost, gsl for Resummino, as well as the compilers) to be installed by the user.
+The :ref:`CalcHEP SLHA generator <calchep2slha>` (calchep2slha), which computes decays and cross sections for generic BSM models, requires:
+
+ * `CalcHEP 3.9 <https://theory.sinp.msu.ru/~pukhov/calchep.html>`_ (needs a C compiler, make and the X11 development libraries, e.g. libX11-devel in rpm-based or libx11-dev in deb-based Linux distributions)
+
+The tools themselves, i.e. Pythia6|8, NLL-fast, Resummino and/or CalcHEP need not be installed separately, as the SModelS build system takes care of that (see below). SModelS however expects the tools' dependencies (boost, gsl for Resummino, X11 for CalcHEP, as well as the compilers) to be installed by the user.
 Finally, the :ref:`database browser <databaseBrowser>` provided by :ref:`smodelsTools.py <smodelsTools>`
 requires `IPython <https://ipython.org/>`_, while the :ref:`interactive plotter <interactivePlots>` requires `plotly <https://plot.ly/python/>`_ and `pandas <https://pandas.pydata.org/>`_.
 
@@ -45,22 +49,26 @@ Installation Methods
 
      make smodels
 
-   in the top-level directory. SModelS will install the required dependencies (using pip install), but none of the external  tools (Pythia6|8, NLL-fast, Resummino).
-   If the MSSM :ref:`cross section computers <xsecCalc>` are needed, one can directly install SModelS together with its external tools. To this end, run::
+   in the top-level directory. SModelS will install the required dependencies (using pip install), but none of the external  tools (Pythia6|8, NLL-fast, Resummino, CalcHEP).
+   If the MSSM :ref:`cross section computers <xsecCalc>` or the :ref:`CalcHEP SLHA generator <calchep2slha>` are needed, one can directly install SModelS together with its external tools. To this end, run::
 
      make smodels_externaltools
 
    instead of *make smodels*.
    In case the Python libraries cannot be successfully
-   installed, the user can install them separately using his/her preferred method. Pythia, NLL-fast and Resummino can also be compiled separately
+   installed, the user can install them separately using his/her preferred method. Pythia, NLL-fast, Resummino and CalcHEP can also be compiled separately
    running **make externaltools**. In case the Fortran comiler isn't found,
    try *make FCC=<path-to-gfortran> smodels* or *make FCC=<path-to-gfortran> externaltools*.
+   Since CalcHEP is optional, a failure to compile it (e.g. if the X11 development libraries are missing)
+   only gives a warning, and the other tools are still installed.
 
  * Every external tool can also be compiled individually, run e.g.::
 
-     make pythia6 pythia8 nllfast resummino
+     make pythia6 pythia8 nllfast resummino calchep2slha
 
-   Remember, though, that the compilers as well as Resummino's dependencies (boost, gsl, see above) need to be installed already.
+   Remember, though, that the compilers as well as Resummino's dependencies (boost, gsl, see above) and CalcHEP's dependencies (X11, see above) need to be installed already.
+   *make calchep2slha* downloads and compiles CalcHEP in smodels/lib/calchep/ and then compiles the calchep2slha interface.
+   To use an existing, compiled CalcHEP installation instead, set the environment variable ``CALCHEP`` to its path.
 
  * Python's *setuptools*, if installed in your machine, can also be used for installing SModelS and its dependencies.
    After downloading the source from the `SModelS releases page <https://github.com/SModelS/smodels/releases>`_
@@ -82,8 +90,8 @@ Installation Methods
    Depending on your platform, the environment variables $PATH, $PYTHONPATH, $LD_LIBRARY_PATH
    (or $DYLD_LIBRARY_PATH) might have to be set appropriately.
 
-   Note also, that setup.py will *not* attempt at downloading and compiling the external tools (Pythia6|8, NLL-fast, Resummino) at install time.
-   Instead, this will be done on the fly, at runtime, upon call of the :ref:`cross section computer(s) <xsecCalc>`.
+   Note also, that setup.py will *not* attempt at downloading and compiling the external tools (Pythia6|8, NLL-fast, Resummino, CalcHEP) at install time.
+   Instead, this will be done on the fly, at runtime, upon call of the :ref:`cross section computer(s) <xsecCalc>` or of the :ref:`CalcHEP SLHA generator <calchep2slha>`.
    The external tools will also be located in the above smodels installation directory (<installdir>/lib/...).
 
  * SModelS is also `indexed on conda-forge <https://anaconda.org/conda-forge/smodels>`_. Install via: ::
@@ -107,7 +115,7 @@ Installation Methods
    will also be located in your default system or user directory. Furthermore the database
    folder is not included (see :ref:`database installation <installingDB>` below).
 
-   Moreover, pip will *not* attempt at downloading and compiling the external tools (Pythia6|8, NLL-fast, Resummino) at install time. Instead, this will be done on the fly, at runtime, upon call of the :ref:`cross section computer(s) <xsecCalc>`.
+   Moreover, pip will *not* attempt at downloading and compiling the external tools (Pythia6|8, NLL-fast, Resummino, CalcHEP) at install time. Instead, this will be done on the fly, at runtime, upon call of the :ref:`cross section computer(s) <xsecCalc>` or of the :ref:`CalcHEP SLHA generator <calchep2slha>`.
    The external tools will also be located in the above smodels installation directory (<installdir>/lib/...).
 
    Generally, this installation method is best suited for experienced python users.
@@ -117,7 +125,7 @@ There is also a diagnostic tool available: ::
 
   smodelsTools.py toolbox
 
-should list and check all internal tools (Pythia and NLL-fast) and external
+should list and check all internal tools (Pythia, NLL-fast and calchep2slha) and external
 (numpy, scipy, unum, ... ) dependencies.
 
 In case everything fails, please contact smodels-users@lists.oeaw.ac.at

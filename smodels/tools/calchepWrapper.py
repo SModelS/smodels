@@ -702,15 +702,14 @@ def main(args) -> None:
         print("%s %20s:  %.3e pb" % (xsec.info.label, xsec.pid, xsec.value / pb))
 
 
-DESCRIPTION = ("Generate an SModelS-ready SLHA file (BSM decays and LO cross "
-               "sections) from a CalcHEP model, using calchep2slha.")
+DESCRIPTION = "Compute decays and LO cross sections for a CalcHEP model."
 
 
 def addArguments(ap) -> None:
     """ define the command-line arguments (shared by smodelsTools.py and __main__) """
     ap.add_argument("-m", "--model", required=True,
                     help="directory with the CalcHEP model files")
-    ap.add_argument("-n", "--modelnumber", type=int, default=1, help="model number [1]")
+    ap.add_argument("-n", "--modelnumber", type=int, default=1, help="model number (default: 1)")
     ap.add_argument("-p", "--parameter", action="append",
                     help="model parameter NAME=VALUE (repeatable; overrides -P and -f)")
     ap.add_argument("-P", "--paramfile", help="file with 'name value' lines")
@@ -724,12 +723,12 @@ def addArguments(ap) -> None:
                     help="output SLHA file [calchep2slha.slha]; may be the same as the "
                          "-f file, which is then updated in place")
     ap.add_argument("-s", "--sqrts", nargs="+", type=float, default=[8, 13],
-                    help="sqrt(s) in TeV [8 13]")
-    ap.add_argument("--pdf", default="cteq6l1", help="PDF set from calchep/pdTables [cteq6l1]")
-    ap.add_argument("--nf", type=int, default=5, help="quark flavours in the proton [5]")
-    ap.add_argument("--kappa", type=float, default=1.0, help="scale factor [1]")
-    ap.add_argument("--minxsec", type=float, default=1e-6, help="minimum cross section in pb [1e-6]")
-    ap.add_argument("--bsm", nargs="+", help="CalcHEP names of the BSM states [all non-SM]")
+                    help="sqrt(s) in TeV (default: 8 13)")
+    ap.add_argument("--pdf", default="cteq6l1", help="PDF set from calchep/pdTables (default: cteq6l1)")
+    ap.add_argument("--nf", type=int, default=5, help="quark flavours in the proton (default: 5)")
+    ap.add_argument("--kappa", type=float, default=1.0, help="scale factor, muR = muF = kappa*(m1+m2)/2 (default: 1)")
+    ap.add_argument("--minxsec", type=float, default=1e-6, help="minimum cross section in pb (default: 1e-6)")
+    ap.add_argument("--bsm", nargs="+", help="CalcHEP names of the BSM states (default: all non-SM)")
     ap.add_argument("--exclude", nargs="+", help="BSM states not to be produced")
     ap.add_argument("--nosingle", action="store_true", help="skip p p -> X")
     ap.add_argument("--nopair", action="store_true", help="skip p p -> X Y")
@@ -742,7 +741,7 @@ def addArguments(ap) -> None:
     ap.add_argument("--noautocompile", action="store_true",
                     help="do not compile calchep2slha automatically")
     ap.add_argument("-v", "--verbosity", default="info",
-                    help="verbosity (debug, info, warning, error) [info]")
+                    help="verbosity (debug, info, warning, error) (default: info)")
 
 
 if __name__ == "__main__":

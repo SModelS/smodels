@@ -42,6 +42,13 @@ version:
 
 externaltools: check_compilers
 	cd smodels/lib && make -j 4
+	@$(MAKE) -C smodels/lib calchep || \
+	  printf "\nWARNING: building calchep2slha (CalcHEP interface) failed; the other external tools are fine.\n         CalcHEP needs a C compiler, make and the X11 development libraries (e.g. libx11-dev).\n         Retry with 'make calchep2slha'.\n\n"
+
+calchep2slha: ## CalcHEP interface: fetches and builds CalcHEP, then calchep2slha
+	cd smodels/lib && make calchep
+
+calchep: calchep2slha
 
 pythia6:
 	cd smodels/lib && make pythia6

@@ -1,0 +1,7 @@
+# Inert doublet model (CalcHEP built-in model 4: calchep_3.9.2/models, -n 4)
+# name    value
+MHX      80      # mass of ~X  (dark-matter candidate)
+MH3      150     # mass of ~H3
+MHC      200     # mass of ~H+
+laL      0.01
+la2      0.01
