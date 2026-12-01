@@ -24,7 +24,7 @@ __all__ = [ "TheoryPrediction", "theoryPredictionsFor",
 
 class DataSetPrediction(object):
     """
-    An instance of this class represents the theory prediction
+    An instance of this class holds the basic information about the theory prediction
     for a single dataset.
     """
 
