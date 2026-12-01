@@ -10,6 +10,13 @@ clean_pythia: clean_pythia8 clean_pythia6 ## we clean both
 resummino: resummino-3.1.2
 clean_resummino: clean_resummino-3.1.2
 
+## CalcHEP interface (calchep2slha) is optional and not part of 'all':
+## it downloads and compiles CalcHEP, which needs the X11 development libraries.
+calchep: .PHONY
+	cd calchep && make
+clean_calchep:
+	cd calchep && make clean
+
 pythia6: .PHONY
 	cd pythia6 && make
 clean_pythia6:

@@ -15,6 +15,9 @@ smodels.log
 summary.txt
 pythia_lhe
 smodels/lib/pythia8/pythia8*
+smodels/lib/calchep/calchep_*
+smodels/lib/calchep/calchep2slha
+smodels/lib/calchep/calchep2slha_work/
 recipes/*.py
 recipes/*.html
 recipes/.ipynb_checkpoints

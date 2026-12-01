@@ -62,6 +62,10 @@ def main():
     xseccomputer.add_argument( '--noautocompile', action='store_true',
         help="turn off automatic compilation" )
 
+    from smodels.tools import calchepWrapper
+    calchep2slha = subparsers.add_parser('calchep2slha', description=calchepWrapper.DESCRIPTION)
+    calchepWrapper.addArguments(calchep2slha)
+
     xsecresummino = subparsers.add_parser('xsecresummino', description="Compute gaugino and slepton cross sections via resummino for a SLHA file.")
     xsecresummino.add_argument('-f', '--filename', required=True,
             help="SLHA file to compute cross sections for. "
@@ -173,6 +177,8 @@ def main():
     if args.subparser_name == 'xseccomputer':
         from smodels.tools import xsecComputer
         xsecComputer.main(args)
+    if args.subparser_name == 'calchep2slha':
+        calchepWrapper.main(args)
     if args.subparser_name == 'xsecresummino':
         from smodels.tools import xsecResummino
         xsecResummino.main(args)

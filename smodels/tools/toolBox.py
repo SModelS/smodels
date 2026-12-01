@@ -13,6 +13,7 @@
 from smodels.tools import pythia6Wrapper
 from smodels.tools import pythia8Wrapper
 from smodels.tools import nllFastWrapper
+from smodels.tools import calchepWrapper
 from smodels.tools import externalPythonTools
 from smodels.base.smodelsLogging import logger
 from smodels.base.smodelsLogging import colors
@@ -44,6 +45,7 @@ class ToolBox(object):
         """
         self.add(pythia6Wrapper.Pythia6Wrapper())
         self.add(pythia8Wrapper.Pythia8Wrapper())
+        self.add(calchepWrapper.CalcHEPWrapper())
         for tool in nllFastWrapper.nllFastTools.values():
                 self.add(tool)
         for tool in externalPythonTools.pythonTools.values():

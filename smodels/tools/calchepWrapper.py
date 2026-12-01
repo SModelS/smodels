@@ -1,0 +1,752 @@
+#!/usr/bin/env python3
+
+"""
+.. module:: calchepWrapper
+   :synopsis: Wrapper for calchep2slha, a CalcHEP-based generator of SLHA files
+              (BSM decays and LO pp -> X, pp -> X Y cross sections) for SModelS.
+
+.. moduleauthor:: Andre Lessa <lessa.a.p@gmail.com>
+
+Usage example::
+
+    from smodels.tools.calchepWrapper import CalcHEPWrapper
+    tool = CalcHEPWrapper()
+    xsecs = tool.run(model="smodels/lib/calchep/calchep_3.9.2/models", modelNumber=4,
+                     parameters={"MHX": 80., "MH3": 150., "MHC": 200.},
+                     outputFile="IDM.slha", sqrts=[8, 13])
+
+All options are passed to the executable through a configuration file, built
+from the template smodels/etc/calchep2slha.cfg plus the options given to run().
+"""
+
+import os
+import sys
+import shutil
+import hashlib
+import subprocess
+from typing import Optional, Union
+
+from smodels.tools.wrapperBase import WrapperBase
+from smodels.base.smodelsLogging import logger, setLogLevel
+from smodels.base.crossSection import XSectionList, getXsecFromSLHAFile
+from smodels.base.physicsUnits import TeV, pb
+from smodels.decomposition.exceptions import SModelSDecompositionError as SModelSError
+
+
+class CalcHEPWrapper(WrapperBase):
+    """
+    An instance of this class represents the installation of calchep2slha.
+    """
+
+    def __init__(self,
+                 configFile: str = "<install>/smodels/etc/calchep2slha.cfg",
+                 executablePath: str = "<install>/smodels/lib/calchep/calchep2slha",
+                 srcPath: str = "<install>/smodels/lib/calchep/",
+                 cacheDir: str = "~/.cache/smodels/calchep2slha",
+                 calchepPath: Optional[str] = None):
+        """
+        :param configFile: template configuration file (default options)
+        :param executablePath: location of the calchep2slha executable
+        :param srcPath: location of the calchep2slha sources (where 'make' is run)
+        :param cacheDir: base directory for the CalcHEP work directories, where the
+                         generated matrix elements are cached between runs
+                         (one sub-directory per model)
+        :param calchepPath: CalcHEP installation used to build calchep2slha.
+                            Default: $CALCHEP if set, else the copy fetched and built
+                            by smodels/lib/calchep/installer.py in
+                            smodels/lib/calchep/calchep_<calchepversion>
+        """
+        WrapperBase.__init__(self)
+        self.name = "calchep2slha"
+        self.compiler = "C"
+        self.executablePath = self.absPath(executablePath)
+        self.executable = None
+        self.srcPath = self.absPath(srcPath)
+        self.cfgfile = self.absPath(configFile)
+        if not os.path.isfile(self.cfgfile):
+            raise IOError(f"configuration file {self.cfgfile} does not exist")
+        self.cacheDir = os.path.abspath(os.path.expanduser(cacheDir))
+        self.tempdir = None
+        self.keepTempDir = False
+        self.allowedKeys = self._readKeys(self.cfgfile)
+        self.localCalcHEP = os.path.join(self.srcPath, f"calchep_{self.getCalcHEPVersion()}")
+        if calchepPath is None:
+            calchepPath = os.environ.get("CALCHEP", self.localCalcHEP)
+        self.calchepPath = self.absPath(calchepPath)
+
+    def getCalcHEPVersion(self) -> str:
+        """ the CalcHEP version installed by default, stored in file 'calchepversion' """
+        versionfile = os.path.join(self.srcPath, "calchepversion")
+        if not os.path.exists(versionfile):
+            return "unknown"
+        with open(versionfile) as f:
+            return f.read().strip()
+
+    def __str__(self) -> str:
+        ret = f"tool: {self.name}\n"
+        ret += f"executable: {self.executablePath}\n"
+        ret += f"CalcHEP: {self.calchepPath}\n"
+        ret += f"config template: {self.cfgfile}\n"
+        ret += f"cache dir: {self.cacheDir}\n"
+        return ret
+
+    def checkInstallation(self, compile: bool = False) -> bool:
+        """
+        Check if the calchep2slha executable exists and runs.
+
+        :param compile: if True, try to compile it when it is missing. The default is
+                        False, so that listing the toolbox never triggers a build
+                        (calchep2slha needs a compiled CalcHEP, which is optional).
+        :returns: True if the installation is ok
+        """
+        if not os.path.exists(self.executablePath) and compile:
+            self.compile()
+        if not os.path.exists(self.executablePath):
+            return False
+        if not os.access(self.executablePath, os.X_OK):
+            self.chmod()
+        try:
+            proc = subprocess.run([self.executablePath, "--help"], stdout=subprocess.PIPE,
+                                  stderr=subprocess.STDOUT, universal_newlines=True, timeout=30)
+        except (OSError, subprocess.SubprocessError) as e:
+            logger.error(f"cannot run {self.executablePath}: {e}")
+            return False
+        return proc.returncode == 0
+
+    def compile(self) -> bool:
+        """
+        Compile calchep2slha with 'make' in smodels/lib/calchep. For the default
+        CalcHEP location this fetches and builds CalcHEP first (installer.py), as is
+        done for pythia8. Does not exit on failure (CalcHEP is an optional dependency).
+
+        :returns: True if the compilation succeeded
+        """
+        if not self.maycompile:
+            logger.error(f"Asking to compile, but auto-compilation turned off for {self.name}")
+            return False
+        if not os.path.isfile(os.path.join(self.srcPath, "Makefile")):
+            logger.error(f"calchep2slha sources not found in {self.srcPath}")
+            return False
+        external = os.path.realpath(self.calchepPath) != os.path.realpath(self.localCalcHEP)
+        if external:
+            needed = ["FlagsForSh", "lib/dynamic_me.a", "lib/num_c.a"]
+            missing = [f for f in needed if not os.path.exists(os.path.join(self.calchepPath, f))]
+            if missing:
+                logger.error(f"No compiled CalcHEP found in {self.calchepPath} (missing "
+                             f"{', '.join(missing)}). Compile it, or unset $CALCHEP to let "
+                             f"SModelS fetch and build its own copy.")
+                return False
+            logger.info(f"Compiling {self.name} against CalcHEP in {self.calchepPath}")
+        else:
+            logger.info(f"Compiling {self.name}; fetching and building CalcHEP "
+                        f"{self.getCalcHEPVersion()} if needed. This may take a few minutes.")
+        proc = subprocess.run(["make", "-C", self.srcPath, f"CALCHEP={self.calchepPath}"],
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                              universal_newlines=True)
+        logger.debug(proc.stdout)
+        if proc.returncode != 0 or not os.path.exists(self.executablePath):
+            logger.error(f"Compilation of {self.name} failed:\n{proc.stdout[-2000:]}")
+            return False
+        logger.info(f"Compilation of {self.name} succeeded!")
+        return True
+
+    @staticmethod
+    def _readKeys(cfgfile: str) -> set:
+        """ get the option names defined in the template configuration file """
+        keys = set()
+        with open(cfgfile) as f:
+            for line in f:
+                line = line.split("#")[0].split("!")[0]
+                if "=" in line:
+                    key = line.split("=")[0].strip()
+                    if key and not key.startswith("param:"):
+                        keys.add(key)
+        return keys
+
+    @staticmethod
+    def _formatValue(value) -> str:
+        """ convert a python value to its configuration-file representation """
+        if value is None:
+            return ""
+        if isinstance(value, bool):
+            return "on" if value else "off"
+        if isinstance(value, (list, tuple, set)):
+            return ",".join(CalcHEPWrapper._formatValue(v) for v in value)
+        if hasattr(value, "asNumber"):  # unum, e.g. 13*TeV
+            return repr(float(value.asNumber(TeV)))
+        if isinstance(value, float):
+            return repr(value)
+        return str(value)
+
+    @staticmethod
+    def modelDirectory(model: str) -> str:
+        """ absolute directory of the model files (project/work/models if it exists),
+        resolved in the same way as by the executable """
+        model = os.path.abspath(os.path.expanduser(model))
+        if os.path.isdir(os.path.join(model, "work", "models")):
+            model = os.path.join(model, "work", "models")
+        return model
+
+    def defaultWorkDir(self, model: str, modelNumber: int) -> str:
+        """ a work directory per (model, model number), inside the cache directory """
+        model = self.modelDirectory(model)
+        tag = hashlib.md5(f"{model}:{modelNumber}".encode()).hexdigest()[:8]
+        model = model.rstrip("/")
+        name = os.path.basename(model)
+        if name == "models":  # e.g. .../IDM/work/models -> IDM, calchep/models -> calchep
+            parent = os.path.dirname(model)
+            if os.path.basename(parent) == "work":
+                parent = os.path.dirname(parent)
+            name = os.path.basename(parent) or name
+        return os.path.join(self.cacheDir, f"{name}_{modelNumber}_{tag}")
+
+    def unlink(self, unlinkdir: bool = True) -> None:
+        """ remove the temporary directory (configuration, log, temporary output) """
+        if self.tempdir in [None, ""]:
+            return
+        if self.keepTempDir:
+            logger.warning("Keeping everything in " + self.tempdir)
+            return
+        logger.debug("Unlinking " + self.tempdir)
+        if unlinkdir:
+            shutil.rmtree(self.tempdir, ignore_errors=True)
+            self.tempdir = None
+
+    def writeConfig(self, model: str, parameters: Optional[dict] = None,
+                    **options) -> str:
+        """
+        Write the configuration file for one run in the temporary directory.
+
+        :param model: directory with the CalcHEP model files
+        :param parameters: dictionary {name: value} of independent model parameters
+        :param options: other configuration options (keys of calchep2slha.cfg),
+                        e.g. modelNumber=4, sqrts=[8,13], pdf="cteq6l1", bsm=["~H+","~X"]
+        :returns: path to the configuration file
+        """
+        unknown = set(options) - self.allowedKeys
+        if unknown:
+            raise SModelSError(f"unknown calchep2slha option(s): {', '.join(sorted(unknown))}. "
+                               f"Allowed: {', '.join(sorted(self.allowedKeys))}")
+        if not os.path.exists(model):
+            raise SModelSError(f"model directory {model} not found")
+
+        options = dict(options)
+        options["model"] = self.modelDirectory(model)
+        options.setdefault("modelNumber", 1)
+        if options.get("workDir") is None:
+            options["workDir"] = self.defaultWorkDir(model, options["modelNumber"])
+        for key in ["output", "workDir", "paramFile"]:
+            if options.get(key):
+                options[key] = os.path.abspath(os.path.expanduser(options[key]))
+
+        cfg = os.path.join(self.tempDirectory(), "temp.cfg")  # copy of the template
+        with open(cfg, "a") as f:
+            f.write("\n# ---- options set by calchepWrapper.py (override the defaults above)\n")
+            for key, value in options.items():
+                f.write(f"{key} = {self._formatValue(value)}\n")
+            for name, value in (parameters or {}).items():
+                f.write(f"param:{name} = {self._formatValue(value)}\n")
+        logger.debug(f"calchep2slha configuration written to {cfg}")
+        return cfg
+
+    def run(self, model: str, parameters: Optional[dict] = None,
+            outputFile: Optional[str] = None, unlink: bool = True,
+            slhaFile: Optional[str] = None, slhaMap: Optional[dict] = None,
+            **options) -> XSectionList:
+        """
+        Run calchep2slha: compute decays and LO cross sections and write the SLHA file.
+
+        :param model: directory with the CalcHEP model files (or a CalcHEP/micrOMEGAs
+                      project directory containing work/models)
+        :param parameters: dictionary {name: value} of independent model parameters
+                           (takes precedence over values read from slhaFile)
+        :param outputFile: SLHA file to be written. If None, the file is written to the
+                           temporary directory and removed if unlink is True
+                           (only the cross sections are returned). It may be equal
+                           to slhaFile (the input file is then updated in place).
+        :param unlink: clean up the temporary directory after running
+        :param slhaFile: optional input SLHA file with the model parameters (e.g. a
+                         MadGraph param_card). Parameters are identified as described
+                         in readSLHAParameters. The output then contains all input
+                         blocks plus the computed ones (see mergeSLHA).
+        :param slhaMap: optional mapping from SLHA entries to CalcHEP parameter names,
+                        e.g. {"MH0": "MHX", "MASS:36": "MH3", "DECAY:23": "wZ"}
+        :param options: further options, named as in smodels/etc/calchep2slha.cfg, e.g.
+                        modelNumber, sqrts, pdf, nf, kappa, minXsec, bsm, exclude,
+                        singleProduction, pairProduction, darkSectorFilter,
+                        computeDecays, expandOffshellV, workDir, verbose
+        :returns: XSectionList with the cross sections computed in this run
+        """
+        if not self.checkInstallation(compile=self.maycompile):
+            msg = f"{self.executablePath} is not available"
+            if not self.maycompile:
+                msg += " and automatic compilation is turned off"
+            logger.error(msg)
+            raise SModelSError(msg)
+
+        self.tempdir = None  # new temporary directory for every run
+        if outputFile is None:
+            outputFile = os.path.join(self.tempDirectory(), "calchep2slha.slha")
+        outputFile = self.absOutput(outputFile)
+        generated = outputFile
+        if slhaFile is not None:
+            slhaFile = self.absOutput(slhaFile)
+            varNames = readModelVariables(self.modelDirectory(model),
+                                          options.get("modelNumber", 1))
+            allParams = readSLHAParameters(slhaFile, varNames, slhaMap)
+            allParams.update(parameters or {})
+            parameters = allParams
+            generated = os.path.join(self.tempDirectory(), "generated.slha")
+        elif slhaMap:
+            logger.warning("slhaMap given without slhaFile: ignored")
+        options["output"] = generated
+        cfg = self.writeConfig(model, parameters, **options)
+
+        cmd = [self.executablePath, "-c", cfg]
+        logger.debug(f"Now running ''{' '.join(cmd)}''")
+        proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                              universal_newlines=True)
+        logfile = os.path.join(self.tempDirectory(), "log")
+        with open(logfile, "w") as f:
+            f.write(" ".join(cmd) + "\n\n" + proc.stdout)
+        logger.debug(proc.stdout)
+        if proc.returncode != 0 or not os.path.isfile(generated):
+            # keep the temporary directory of this run for inspection
+            tail = "\n".join(proc.stdout.strip().splitlines()[-15:])
+            msg = (f"calchep2slha failed (exit code {proc.returncode}). "
+                   f"Configuration and log kept in {self.tempdir}.\n{tail}")
+            logger.error(msg)
+            self.tempdir = None
+            raise SModelSError(msg)
+
+        xsecs = getXsecFromSLHAFile(generated)
+        if slhaFile is not None:
+            sqrts = options.get("sqrts", [8, 13])
+            if not isinstance(sqrts, (list, tuple, set)):
+                sqrts = [sqrts]
+            sqrts = [float(x.asNumber(TeV)) if hasattr(x, "asNumber") else float(x) for x in sqrts]
+            if not (options.get("singleProduction", True) or options.get("pairProduction", True)):
+                sqrts = []
+            mergeSLHA(slhaFile, generated, outputFile, sqrts)
+        self.slhaFile = outputFile
+        logger.info(f"calchep2slha: {len(xsecs)} cross sections written to {self.slhaFile}")
+        if unlink:
+            self.unlink()
+        return xsecs
+
+    @staticmethod
+    def absOutput(outputFile: str) -> str:
+        return os.path.abspath(os.path.expanduser(outputFile))
+
+    def tempDirectory(self) -> str:
+        """ temporary directory holding the configuration file and the log """
+        import tempfile
+        if self.tempdir in [None, ""]:
+            os.makedirs(self.defaulttempdir, exist_ok=True)
+            self.tempdir = tempfile.mkdtemp(prefix="calchep2slha_", dir=self.defaulttempdir)
+            shutil.copy(self.cfgfile, os.path.join(self.tempdir, "temp.cfg"))
+        return self.tempdir
+
+
+# --------------------------------------------------------------------------
+#  SLHA input: reading model parameters and merging with the generated file
+# --------------------------------------------------------------------------
+
+def readModelVariables(modelDir: str, modelNumber: int = 1) -> list:
+    """
+    Names of the independent parameters of a CalcHEP model (vars<N>.mdl).
+
+    :param modelDir: directory with the model files
+    :param modelNumber: model number N
+    :returns: list of parameter names, in the order of the file
+    """
+    fname = os.path.join(modelDir, f"vars{modelNumber}.mdl")
+    if not os.path.isfile(fname):
+        raise SModelSError(f"model file {fname} not found")
+    names = []
+    with open(fname) as f:
+        lines = f.readlines()
+    for line in lines[3:]:  # title, 'Variables', column header
+        if line.startswith("="):
+            break
+        if "|" in line:
+            name = line.split("|")[0].strip()
+            if name:
+                names.append(name)
+    return names
+
+
+def _isNumber(s: str) -> bool:
+    try:
+        float(s)
+        return True
+    except ValueError:
+        return False
+
+
+def _normalizeMap(slhaMap: Optional[dict]) -> dict:
+    """ keys: 'NAME' (comment name), 'BLOCK:i[:j]' or ('BLOCK', i, ...), 'DECAY:pdg' """
+    out = {}
+    for key, value in (slhaMap or {}).items():
+        if isinstance(key, (tuple, list)):
+            key = ":".join(str(k) for k in key)
+        key = str(key).strip()
+        if ":" in key:
+            block, rest = key.split(":", 1)
+            key = block.strip().upper() + ":" + ":".join(k.strip() for k in rest.split(":"))
+        out[key] = value
+    return out
+
+
+def _sectionHeader(line: str):
+    """ returns (kind, key) if the line starts an SLHA section, else None """
+    tokens = line.split("#")[0].split()
+    if not tokens:
+        return None
+    first = tokens[0].upper()
+    try:
+        if first == "BLOCK" and len(tokens) > 1:
+            name = tokens[1].upper()
+            if name == "QNUMBERS" and len(tokens) > 2:
+                return ("BLOCK", ("QNUMBERS", int(tokens[2])))
+            return ("BLOCK", (name,))
+        if first == "DECAY" and len(tokens) > 1:
+            return ("DECAY", int(tokens[1]))
+        if first == "XSECTION" and len(tokens) > 4:
+            sqrts = round(float(tokens[1]), 3)
+            nfin = int(tokens[4])
+            fin = tuple(sorted(int(t) for t in tokens[5:5 + nfin]))
+            ini = tuple(sorted(int(t) for t in tokens[2:4]))
+            return ("XSECTION", (sqrts, ini, fin))
+    except ValueError:
+        pass
+    return None
+
+
+def _splitSLHA(text: str):
+    """
+    Split an SLHA file into a preamble (comment lines before the first section) and
+    sections. Each section is a dict with 'kind', 'key', 'lead' (comment/blank lines
+    just before its header) and 'lines' (header and body).
+    """
+    preamble, sections, current = [], [], None
+    for line in text.splitlines(keepends=True):
+        if not line.endswith("\n"):
+            line += "\n"
+        hdr = _sectionHeader(line)
+        if hdr:
+            lead = []
+            if current is None:
+                # trailing comments of the preamble belong to the first section
+                while preamble and preamble[-1].lstrip().startswith("#"):
+                    lead.insert(0, preamble.pop())
+            else:
+                while current["lines"] and (not current["lines"][-1].strip() or
+                                            current["lines"][-1].lstrip().startswith("#")):
+                    lead.insert(0, current["lines"].pop())
+            current = {"kind": hdr[0], "key": hdr[1], "lead": lead, "lines": [line]}
+            sections.append(current)
+        elif current is None:
+            preamble.append(line)
+        else:
+            current["lines"].append(line)
+    return preamble, sections
+
+
+def readSLHAParameters(slhaFile: str, varNames: list,
+                       slhaMap: Optional[dict] = None) -> dict:
+    """
+    Read model parameters from an SLHA file (e.g. a MadGraph param_card or a
+    calchep2slha output file).
+
+    Every BLOCK entry and DECAY width is matched to a CalcHEP parameter name:
+      1. explicit map by position:      slhaMap["MASS:35"] = "MHX"
+      2. explicit map by comment name:  slhaMap["MH0"] = "MHX"
+      3. the comment name ('35 80. # MHX') equal to a model parameter
+      4. the comment name equal to a model parameter up to case, if unique
+    Entries that match no independent parameter are ignored.
+
+    :param slhaFile: SLHA file
+    :param varNames: independent parameters of the model (see readModelVariables)
+    :param slhaMap: optional explicit mapping, see above
+    :returns: dictionary {CalcHEP parameter name: value}
+    """
+    if not os.path.isfile(slhaFile):
+        raise SModelSError(f"SLHA file {slhaFile} not found")
+    smap = _normalizeMap(slhaMap)
+    varSet = set(varNames)
+    lower = {}
+    for v in varNames:
+        lower.setdefault(v.lower(), []).append(v)
+    for target in smap.values():
+        if target not in varSet:
+            raise SModelSError(f"slhaMap: '{target}' is not an independent parameter of the model")
+
+    with open(slhaFile) as f:
+        _, sections = _splitSLHA(f.read())
+
+    params, origin, usedKeys = {}, {}, set()
+
+    def assign(posKey, comment, value):
+        cname = comment.split()[0].rstrip(":,") if comment.split() else ""
+        target, how = None, None
+        if posKey in smap:
+            target, how = smap[posKey], "map"
+            usedKeys.add(posKey)
+        elif cname and cname in smap:
+            target, how = smap[cname], "map"
+            usedKeys.add(cname)
+        elif cname in varSet:
+            target, how = cname, "name"
+        elif cname and len(lower.get(cname.lower(), [])) == 1:
+            target, how = lower[cname.lower()][0], "name (case-insensitive)"
+        if target is None:
+            return
+        if target in params and params[target] != value:
+            logger.warning(f"parameter {target} set twice in {slhaFile} ({origin[target]} and "
+                           f"{posKey}); using the last value {value}")
+        params[target] = value
+        origin[target] = posKey
+        logger.debug(f"{posKey} ({cname}) -> {target} = {value} [{how}]")
+
+    for sec in sections:
+        header = sec["lines"][0]
+        if sec["kind"] == "DECAY":
+            tokens = header.split("#")[0].split()
+            comment = header.split("#", 1)[1] if "#" in header else ""
+            if len(tokens) > 2 and _isNumber(tokens[2]):
+                assign(f"DECAY:{sec['key']}", comment, float(tokens[2]))
+            continue
+        if sec["kind"] != "BLOCK" or sec["key"][0] == "QNUMBERS":
+            continue
+        block = sec["key"][0]
+        for line in sec["lines"][1:]:
+            data, _, comment = line.partition("#")
+            tokens = data.split()
+            if len(tokens) < 2 or not all(_isNumber(t) for t in tokens):
+                continue
+            indices = [str(int(float(t))) for t in tokens[:-1]]
+            assign(f"{block}:{':'.join(indices)}", comment, float(tokens[-1]))
+
+    unused = set(smap) - usedKeys
+    if unused:
+        logger.warning(f"slhaMap entries not found in {slhaFile}: {', '.join(sorted(unused))}")
+    if params:
+        logger.info(f"read {len(params)} parameters from {slhaFile}: " +
+                    ", ".join(f"{k}={v:g}" for k, v in params.items()))
+    else:
+        logger.warning(f"no model parameters identified in {slhaFile}")
+    return params
+
+
+HEADER_BEGIN = "# BEGIN calchep2slha header\n"
+HEADER_END = "# END calchep2slha header\n"
+
+
+def mergeSLHA(inputFile: str, generatedFile: str, outputFile: str,
+              sqrtsComputed: Optional[list] = None) -> None:
+    """
+    Combine the input SLHA file with the one generated by calchep2slha.
+
+    All input sections are kept, except those recomputed by calchep2slha:
+    QNUMBERS and DECAY blocks of the BSM states are replaced; the MASS block is
+    updated entry by entry (input masses of other particles are kept); CALCHEPPAR
+    is replaced. Input XSECTION blocks are removed when, at a computed sqrt(s)
+    (sqrtsComputed, in TeV), all final-state particles are BSM states handled by
+    calchep2slha: they are either recomputed or were found below minXsec, and
+    would otherwise be stale. XSECTION blocks at other energies are kept (with a
+    warning). The output file may be the input file itself.
+    """
+    with open(inputFile) as f:
+        inPre, inSecs = _splitSLHA(f.read())
+    # remove the header of a previous calchep2slha merge (input updated in place)
+    if HEADER_BEGIN in inPre and HEADER_END in inPre:
+        i0, i1 = inPre.index(HEADER_BEGIN), inPre.index(HEADER_END)
+        inPre = inPre[:i0] + inPre[i1 + 1:]
+    with open(generatedFile) as f:
+        genPre, genSecs = _splitSLHA(f.read())
+
+    genKeys = {(s["kind"], s["key"]) for s in genSecs}
+    bsmPDGs = {abs(s["key"][1]) for s in genSecs
+               if s["kind"] == "BLOCK" and s["key"][0] == "QNUMBERS"}
+    computedRS = {round(1000. * float(x), 3) for x in (sqrtsComputed or [])}
+    computedRS |= {s["key"][0] for s in genSecs if s["kind"] == "XSECTION"}
+
+    def staleXsec(key):
+        sqrts, _, final = key
+        return bool(final) and all(abs(p) in bsmPDGs for p in final) and sqrts in computedRS
+
+    nOther = 0
+    genMass = next((s for s in genSecs if s["kind"] == "BLOCK" and s["key"] == ("MASS",)), None)
+    massLines = {}
+    if genMass:
+        for line in genMass["lines"][1:]:
+            tokens = line.split("#")[0].split()
+            if len(tokens) >= 2:
+                massLines[int(tokens[0])] = line
+
+    out = [HEADER_BEGIN] + list(genPre)
+    out.append(f"# Input SLHA file: {os.path.abspath(inputFile)}\n")
+    out.append("# Input blocks are kept below; MASS entries of the BSM states and the\n"
+               "# DECAY, QNUMBERS and XSECTION blocks recomputed by calchep2slha are replaced.\n")
+    out.append(HEADER_END)
+    out += inPre
+
+    massMerged, nReplaced = False, 0
+    for sec in inSecs:
+        key = (sec["kind"], sec["key"])
+        if sec["kind"] == "BLOCK" and sec["key"] == ("MASS",) and genMass:
+            lines, seen = [sec["lines"][0]], set()
+            for line in sec["lines"][1:]:
+                tokens = line.split("#")[0].split()
+                pdg = int(tokens[0]) if tokens and _isNumber(tokens[0]) else None
+                if pdg in massLines:
+                    lines.append(massLines[pdg])
+                    seen.add(pdg)
+                else:
+                    lines.append(line)
+            while len(lines) > 1 and not lines[-1].strip():
+                lines.pop()
+            lines += [massLines[p] for p in massLines if p not in seen] + ["\n"]
+            out += sec["lead"] + lines
+            massMerged = True
+        elif key in genKeys or (sec["kind"] == "XSECTION" and staleXsec(sec["key"])):
+            nReplaced += 1  # drop the superseded block and the comments leading to it
+        else:
+            if sec["kind"] == "XSECTION" and all(abs(p) in bsmPDGs for p in sec["key"][2]):
+                nOther += 1
+            out += sec["lead"] + sec["lines"]
+            continue
+
+    if nOther:
+        logger.warning(f"{nOther} input XSECTION blocks for BSM states at energies that were "
+                       f"not computed are kept unchanged")
+    if out and out[-1].strip():
+        out.append("\n")
+    out.append("#" * 70 + "\n# Blocks computed by calchep2slha\n" + "#" * 70 + "\n\n")
+    for sec in genSecs:
+        if massMerged and sec is genMass:
+            continue
+        out += sec["lead"] + sec["lines"]
+
+    # collapse repeated blank lines
+    clean = []
+    for line in out:
+        if not line.strip() and clean and not clean[-1].strip():
+            continue
+        clean.append(line)
+    with open(outputFile, "w") as f:
+        f.writelines(clean)
+    logger.debug(f"merged {inputFile} and {generatedFile} into {outputFile} "
+                 f"({nReplaced} input sections replaced)")
+
+
+def _parseParameters(items: list) -> dict:
+    """ parse ['NAME=VALUE', ...] into a dictionary """
+    params = {}
+    for item in items or []:
+        if "=" not in item:
+            raise SModelSError(f"parameter must be given as NAME=VALUE, got '{item}'")
+        name, value = item.split("=", 1)
+        params[name.strip()] = float(value)
+    return params
+
+
+def _readParamFile(fname: str) -> dict:
+    """ read 'name value' (or name=value) lines from a parameter file """
+    params = {}
+    with open(fname) as f:
+        for line in f:
+            line = line.split("#")[0].replace("=", " ").split()
+            if len(line) >= 2:
+                params[line[0]] = float(line[1])
+    return params
+
+
+def main(args) -> None:
+    """ command-line entry point (see the argparse definition below) """
+    setLogLevel(args.verbosity)
+    tool = CalcHEPWrapper()
+    tool.maycompile = not args.noautocompile
+    tool.keepTempDir = args.keep
+
+    parameters = {}
+    if args.paramfile:
+        parameters.update(_readParamFile(args.paramfile))
+    parameters.update(_parseParameters(args.parameter))
+
+    options = dict(modelNumber=args.modelnumber, sqrts=args.sqrts, pdf=args.pdf,
+                   nf=args.nf, kappa=args.kappa, minXsec=args.minxsec,
+                   singleProduction=not args.nosingle, pairProduction=not args.nopair,
+                   darkSectorFilter=not args.allpairs, computeDecays=not args.nodecays,
+                   expandOffshellV=not args.keepoffshellv)
+    if args.bsm:
+        options["bsm"] = args.bsm
+    if args.exclude:
+        options["exclude"] = args.exclude
+    if args.workdir:
+        options["workDir"] = args.workdir
+
+    slhaMap = {}
+    for item in args.slhamap or []:
+        if "=" not in item:
+            raise SModelSError(f"--slhamap expects KEY=NAME, got '{item}'")
+        key, name = item.rsplit("=", 1)
+        slhaMap[key.strip()] = name.strip()
+
+    xsecs = tool.run(args.model, parameters, outputFile=args.output,
+                     unlink=not args.keep, slhaFile=args.slhafile,
+                     slhaMap=slhaMap or None, **options)
+    print(f"\n{len(xsecs)} cross sections written to {tool.slhaFile}")
+    for xsec in xsecs:
+        print("%s %20s:  %.3e pb" % (xsec.info.label, xsec.pid, xsec.value / pb))
+
+
+DESCRIPTION = ("Generate an SModelS-ready SLHA file (BSM decays and LO cross "
+               "sections) from a CalcHEP model, using calchep2slha.")
+
+
+def addArguments(ap) -> None:
+    """ define the command-line arguments (shared by smodelsTools.py and __main__) """
+    ap.add_argument("-m", "--model", required=True,
+                    help="directory with the CalcHEP model files")
+    ap.add_argument("-n", "--modelnumber", type=int, default=1, help="model number [1]")
+    ap.add_argument("-p", "--parameter", action="append",
+                    help="model parameter NAME=VALUE (repeatable; overrides -P and -f)")
+    ap.add_argument("-P", "--paramfile", help="file with 'name value' lines")
+    ap.add_argument("-f", "--slhafile",
+                    help="input SLHA file with the model parameters (e.g. a param_card); "
+                         "its blocks are kept in the output")
+    ap.add_argument("--slhamap", action="append",
+                    help="map an SLHA entry to a CalcHEP parameter: NAME=CALCHEPNAME "
+                         "(comment name) or BLOCK:INDEX=CALCHEPNAME (repeatable)")
+    ap.add_argument("-o", "--output", default="calchep2slha.slha",
+                    help="output SLHA file [calchep2slha.slha]; may be the same as the "
+                         "-f file, which is then updated in place")
+    ap.add_argument("-s", "--sqrts", nargs="+", type=float, default=[8, 13],
+                    help="sqrt(s) in TeV [8 13]")
+    ap.add_argument("--pdf", default="cteq6l1", help="PDF set from calchep/pdTables [cteq6l1]")
+    ap.add_argument("--nf", type=int, default=5, help="quark flavours in the proton [5]")
+    ap.add_argument("--kappa", type=float, default=1.0, help="scale factor [1]")
+    ap.add_argument("--minxsec", type=float, default=1e-6, help="minimum cross section in pb [1e-6]")
+    ap.add_argument("--bsm", nargs="+", help="CalcHEP names of the BSM states [all non-SM]")
+    ap.add_argument("--exclude", nargs="+", help="BSM states not to be produced")
+    ap.add_argument("--nosingle", action="store_true", help="skip p p -> X")
+    ap.add_argument("--nopair", action="store_true", help="skip p p -> X Y")
+    ap.add_argument("--allpairs", action="store_true", help="disable the dark-sector filter")
+    ap.add_argument("--nodecays", action="store_true", help="skip DECAY blocks")
+    ap.add_argument("--keepoffshellv", action="store_true",
+                    help="do not expand X -> Y V* into 3-body decays")
+    ap.add_argument("-w", "--workdir", help="CalcHEP work directory (default: per-model cache)")
+    ap.add_argument("-k", "--keep", action="store_true", help="keep the temporary directory")
+    ap.add_argument("--noautocompile", action="store_true",
+                    help="do not compile calchep2slha automatically")
+    ap.add_argument("-v", "--verbosity", default="info",
+                    help="verbosity (debug, info, warning, error) [info]")
+
+
+if __name__ == "__main__":
+    import argparse
+    ap = argparse.ArgumentParser(description=DESCRIPTION)
+    addArguments(ap)
+    main(ap.parse_args())
