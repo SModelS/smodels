@@ -9,13 +9,14 @@ import os
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, "../")
 
 from smodels.base.physicsUnits import fb
 from smodels.experiment.databaseObj import Database
 from smodels.experiment.infoObj import Info
+from smodels.statistics.basicStats import observed
 from smodels.statistics.speyTools import SpeyRetriever
 from smodels.statistics.statsTools import CompRetriever
 
@@ -80,32 +81,35 @@ class RoofitTest(unittest.TestCase):
         facade.roofitData.cleanup()
 
     def testRoofitFromUnitTestDatabase(self):
+        from smodels.base.model import Model
+        from smodels.base.particle import Particle
+        from smodels.decomposition import decomposer
+        from smodels.matching.theoryPrediction import theoryPredictionsFor
+        from smodels.share.models.SMparticles import SMList
+
+        slhaFile = os.path.expanduser(
+            "./testFiles/slha/TRA1_2000_500_500.slha")
         db = Database("./dbEXOT201806/", force_load="txt",
                       subpickle=False)
         self.assertEqual(len(db.expResultList), 1)
         expResult = db.expResultList[0]
         self.assertEqual(expResult.globalInfo.id, "ATLAS-EXOT-2018-06")
 
-        kwargs = {}
+        zprime = Particle(isSM=False, label="Zprime", pdg=55,
+                          eCharge=0, colordim=1, spin=1)
+        zprime._isInvisible = False
+        xd = Particle(isSM=False, label="MET", pdg=52,
+                      eCharge=0, colordim=1, spin=1. / 2.)
+        model = Model([zprime, xd, xd.chargeConjugate("MET~")], SMList)
+        model.updateParticles(slhaFile)
 
-        def fakeBackend(**kw):
-            kwargs.update(kw)
-            return "model"
+        topDict = decomposer.decompose(model, sigmacut=0. * fb)
+        predictions = theoryPredictionsFor(db, topDict, combinedResults=True)
+        self.assertEqual(len(predictions), 1)
+        prediction = predictions[0]
 
-        with patch("smodels.statistics.speyTools.get_backend",
-                   return_value=fakeBackend) as getBackend:
-            facade = SpeyRetriever.forRoofit("all", expResult, {"EM0": 2.})
-        getBackend.assert_called_once_with("root.roofit")
-        self.assertEqual(kwargs["analysis"], "ATLAS-EXOT-2018-06")
-        self.assertEqual(kwargs["signal_yields"]["SR_200_cuts"], [2.])
-        self.assertEqual(kwargs["signal_yields"]["SR_250_cuts"], [0.])
-        with open(kwargs["workspace"], "rb") as f:
-            self.assertEqual(
-                f.read(),
-                expResult.globalInfo.cachedModels["bOnlyFit_postFit.root"])
-        self.assertEqual(facade.dataType, "roofit")
-        self.assertAlmostEqual(facade.totalXsec.asNumber(), 2. / 139.)
-        facade.roofitData.cleanup()
+        nll = prediction.nll(mu=1.0)
+        self.assertAlmostEqual(nll, 19.247954093466973, places=5)
 
     def testNativeRetrieverDelegates(self):
         sentinel = object()
