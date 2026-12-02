@@ -1,0 +1,25 @@
+MCHM5
+ Particles
+ Full  name  |A          |A+         | number |2*spin| mass          |width          |color|aux|>LaTex(A)<|>LaTeX(A+)   <|
+Photon       |a          |a          |22      |2     |0              |0              |1    |G  |a         |a             |
+Z            |Z          |Z          |23      |2     |MZ             |!WZ            |1    |0  |Z         |Z             |
+W            |W+         |W-         |24      |2     |MW             |!WW            |1    |3  |W+        |W-            |
+G            |g          |g          |21      |2     |0              |0              |8    |G  |g         |g             |
+Electron-neut|ve         |ve~        |12      |1     |0              |0              |1    |0  |ve        |ve~           |
+Mu-neutrino  |vm         |vm~        |14      |1     |0              |0              |1    |0  |vm        |vm~           |
+Tau-neutrino |vt         |vt~        |16      |1     |0              |0              |1    |0  |vt        |vt~           |
+Electron     |e-         |e+         |11      |1     |0              |0              |1    |-3 |e-        |e+            |
+Muon         |mu-        |mu+        |13      |1     |0              |0              |1    |-3 |mu-       |mu+           |
+Tau          |ta-        |ta+        |15      |1     |MTA            |0              |1    |-3 |ta-       |ta+           |
+u-quark      |u          |u~         |2       |1     |0              |0              |3    |2  |u         |u~            |
+c-quark      |c          |c~         |4       |1     |0              |0              |3    |2  |c         |c~            |
+d-quark      |d          |d~         |1       |1     |0              |0              |3    |-1 |d         |d~            |
+s-quark      |s          |s~         |3       |1     |0              |0              |3    |-1 |s         |s~            |
+top          |t          |t~         |6       |1     |MT             |!WT            |3    |2  |t         |t~            |
+T2 partner   |t2         |t2~        |6000006 |1     |MT2            |!WT2           |3    |2  |t2        |t2~           |
+T3 partner   |t3         |t3~        |6000016 |1     |MT3            |!WT3           |3    |2  |t3        |t3~           |
+T4 partner   |t4         |t4~        |6000026 |1     |MT4            |!WT4           |3    |2  |t4        |t4~           |
+bottom       |b          |b~         |5       |1     |MB             |0              |3    |-1 |b         |b~            |
+B partner    |b2         |b2~        |6000005 |1     |MB2            |!WB2           |3    |-1 |b2        |b2~           |
+X5/3 partner |X53        |X53~       |7000005 |1     |MX53           |!WX53          |3    |5  |X53       |X53~          |
+h            |h          |h          |25      |0     |MH             |!WH            |1    |0  |h         |h             |

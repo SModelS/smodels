@@ -1,0 +1,122 @@
+BLOCK MCHM #
+    0 2.4600000000000000e+02 #  SM vev
+    1 1.0000000000000001e-01 #  xi (v^2/f^2)
+    2 1.0000000000000000e+03 #  M0
+    3 2.0000000000000000e+00 #  yPC
+    4 1.0000000000000000e+03 #  DelL
+    5 3.8833386981273939e+03 #  DelR
+    6 3.8211593140175117e-02 #   lamB
+BLOCK ULTMIX #
+    1 1 -7.3422386715923205e-01 #  ULt1x1
+    1 2 1.8897055002230176e-01 #  ULt1x2
+    1 3 -6.5177924987505287e-01 #  ULt1x3
+    1 4 -1.9729509632132602e-02 #  ULt1x4
+    2 1 6.7341818799247677e-01 #  ULt2x1
+    2 2 8.6532925662768989e-02 #  ULt2x2
+    2 3 -7.3167850595081796e-01 #  ULt2x3
+    2 4 -6.0552132801000871e-02 #  ULt2x4
+    3 1 -8.3458233588244821e-02 #  ULt3x1
+    3 2 -9.7691339775725794e-01 #  ULt3x2
+    3 3 -1.8741841518086966e-01 #  ULt3x3
+    3 4 -5.9575785179811665e-02 #  ULt3x4
+    4 1 -2.1400472448084296e-02 #  ULt4x1
+    4 2 4.9420615970263204e-02 #  ULt4x2
+    4 3 6.8590895991990641e-02 #  ULt4x3
+    4 4 -9.9619019844763324e-01 #  ULt4x4
+BLOCK URTMIX #
+    1 1 -4.8037735731708053e-01 #  URt11
+    1 2 1.7684661713898123e-01 #  URt12
+    1 3 1.7968104266010709e-01 #  URt13
+    1 4 -8.4004618414235654e-01 #  URt14
+    2 1 -1.2702072901854741e-01 #  URt21
+    2 2 2.0507409096563836e-01 #  URt22
+    2 3 -9.6620663983898780e-01 #  URt23
+    2 4 -9.0857474900344487e-02 #  URt24
+    3 1 -2.5796034995201228e-01 #  URt31
+    3 2 -9.4899614929335496e-01 #  URt32
+    3 3 -1.5938789928825078e-01 #  URt33
+    3 4 -8.6361241535186026e-02 #  URt34
+    4 1 8.2858903373704529e-01 #  URt41
+    4 2 -1.6148126779134722e-01 #  URt42
+    4 3 -9.3567887654408585e-02 #  URt43
+    4 4 -5.2783431465100983e-01 #  URt44
+BLOCK ULBMIX #
+    1 1 -7.0709897106275588e-01 #  ULb11
+    1 2 7.0711459122407605e-01 #  ULb12
+    2 1 7.0711459122407605e-01 #  ULb21
+    2 2 7.0709897106275588e-01 #  ULb22
+BLOCK URBMIX #
+    1 1 -9.9999447736275704e-01 #  URb11
+    1 2 3.3234385787459715e-03 #  URb12
+    2 1 3.3234385787459715e-03 #  URb21
+    2 2 9.9999447736275704e-01 #  URb22
+BLOCK MASS #
+    5 4.6999999999898376e+00 #  MB
+    6 1.7300000000000020e+02 #  MT
+    6000006 1.0852171988780037e+03 #  MT2
+    6000016 1.4824139308273641e+03 #  MT3
+    6000026 4.6051562656361411e+03 #  MT4
+    6000005 1.4142213725184536e+03 #  MB2
+#   (MX53 = M0 is an internal parameter of the model)
+
+
+
+###################################
+## INFORMATION FOR DECAY
+###################################
+DECAY   6 1.500000e+00 # WT 
+DECAY  23 2.495200e+00 # WZ 
+DECAY  24 2.085000e+00 # WW 
+DECAY  25 4.070000e-03 # WH 
+DECAY 6000005 1.000000e+01 # WB2 
+DECAY 6000005 1.000000e+01 # WX53 
+DECAY 6000006 1.000000e+01 # WT2 
+DECAY 6000016 1.000000e+01 # WT3 
+DECAY 6000026 1.000000e+01 # WT4 
+## Dependent parameters, given by model restrictions.
+## Those values should be edited following the 
+## analytical expression. MG5 ignores those values 
+## but they are important for interfacing the output of MG5
+## to external program such as Pythia.
+DECAY  1 0.000000e+00 # d : 0.0 
+DECAY  2 0.000000e+00 # u : 0.0 
+DECAY  3 0.000000e+00 # s : 0.0 
+DECAY  4 0.000000e+00 # c : 0.0 
+DECAY  5 0.000000e+00 # b : 0.0 
+DECAY  11 0.000000e+00 # e- : 0.0 
+DECAY  12 0.000000e+00 # ve : 0.0 
+DECAY  13 0.000000e+00 # mu- : 0.0 
+DECAY  14 0.000000e+00 # vm : 0.0 
+DECAY  15 0.000000e+00 # ta- : 0.0 
+DECAY  16 0.000000e+00 # vt : 0.0 
+DECAY  21 0.000000e+00 # g : 0.0 
+DECAY  22 0.000000e+00 # a : 0.0 
+#===========================================================
+# QUANTUM NUMBERS OF NEW STATE(S) (NON SM PDG CODE)
+#===========================================================
+
+Block QNUMBERS 6000006  # t2 
+        1 2  # 3 times electric charge
+        2 2  # number of spin states (2S+1)
+        3 3  # colour rep (1: singlet, 3: triplet, 8: octet)
+        4 1  # Particle/Antiparticle distinction (0=own anti)
+Block QNUMBERS 6000016  # t3 
+        1 2  # 3 times electric charge
+        2 2  # number of spin states (2S+1)
+        3 3  # colour rep (1: singlet, 3: triplet, 8: octet)
+        4 1  # Particle/Antiparticle distinction (0=own anti)
+Block QNUMBERS 6000026  # t4 
+        1 2  # 3 times electric charge
+        2 2  # number of spin states (2S+1)
+        3 3  # colour rep (1: singlet, 3: triplet, 8: octet)
+        4 1  # Particle/Antiparticle distinction (0=own anti)
+Block QNUMBERS 6000005  # b2 
+        1 -1  # 3 times electric charge
+        2 2  # number of spin states (2S+1)
+        3 3  # colour rep (1: singlet, 3: triplet, 8: octet)
+        4 1  # Particle/Antiparticle distinction (0=own anti)
+Block QNUMBERS 6000005  # x53 
+        1 5  # 3 times electric charge
+        2 2  # number of spin states (2S+1)
+        3 3  # colour rep (1: singlet, 3: triplet, 8: octet)
+        4 1  # Particle/Antiparticle distinction (0=own anti)

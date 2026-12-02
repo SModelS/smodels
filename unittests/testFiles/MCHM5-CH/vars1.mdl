@@ -1,0 +1,74 @@
+MCHM5
+ Parameters
+  Name         | Value       |> Comment                                                                <|
+vev            |246.         |EW scale v = f sin(<H>/f) = 246 GeV                                       |
+xi             |0.1          |xi = vev^2/f^2 = sin^2(<H>/f)                                             |
+M0             |1000.        |Composite vector-like mass M0 of the 5_{2/3}                              |
+yPC            |1.           |Composite proto-Yukawa y                                                  |
+DelL           |1000.        |Elementary-composite mixing Delta_L (q_L - Q_R)                           |
+DelR           |4000.        |Elementary-composite mixing Delta_R (T~_L - t_R)                          |
+lamB           |0.04024      |Elementary bottom Yukawa lambda_b, Eq.(48)                                |
+aEWM1          |127.9        |Inverse of the EW coupling constant at the Z pole                         |
+Gf             |0.0000116637 |Fermi constant                                                            |
+aS             |0.1184       |Strong coupling constant at the Z pole                                    |
+ULb1x1         |1.           |Left-handed charge -1/3 rotation: gauge (b,B)_L = ULb . mass (b,B2)_L ( UL|
+ULb1x2         |1.           |Left-handed charge -1/3 rotation: gauge (b,B)_L = ULb . mass (b,B2)_L ( UL|
+ULb2x1         |1.           |Left-handed charge -1/3 rotation: gauge (b,B)_L = ULb . mass (b,B2)_L ( UL|
+ULb2x2         |1.           |Left-handed charge -1/3 rotation: gauge (b,B)_L = ULb . mass (b,B2)_L ( UL|
+ULt1x1         |1.           |Left-handed charge-2/3 rotation: gauge (t,T,X23,Tt)_L = ULt . mass (t,T2,T|
+ULt1x2         |1.           |Left-handed charge-2/3 rotation: gauge (t,T,X23,Tt)_L = ULt . mass (t,T2,T|
+ULt1x3         |1.           |Left-handed charge-2/3 rotation: gauge (t,T,X23,Tt)_L = ULt . mass (t,T2,T|
+ULt1x4         |1.           |Left-handed charge-2/3 rotation: gauge (t,T,X23,Tt)_L = ULt . mass (t,T2,T|
+ULt2x1         |1.           |Left-handed charge-2/3 rotation: gauge (t,T,X23,Tt)_L = ULt . mass (t,T2,T|
+ULt2x2         |1.           |Left-handed charge-2/3 rotation: gauge (t,T,X23,Tt)_L = ULt . mass (t,T2,T|
+ULt2x3         |1.           |Left-handed charge-2/3 rotation: gauge (t,T,X23,Tt)_L = ULt . mass (t,T2,T|
+ULt2x4         |1.           |Left-handed charge-2/3 rotation: gauge (t,T,X23,Tt)_L = ULt . mass (t,T2,T|
+ULt3x1         |1.           |Left-handed charge-2/3 rotation: gauge (t,T,X23,Tt)_L = ULt . mass (t,T2,T|
+ULt3x2         |1.           |Left-handed charge-2/3 rotation: gauge (t,T,X23,Tt)_L = ULt . mass (t,T2,T|
+ULt3x3         |1.           |Left-handed charge-2/3 rotation: gauge (t,T,X23,Tt)_L = ULt . mass (t,T2,T|
+ULt3x4         |1.           |Left-handed charge-2/3 rotation: gauge (t,T,X23,Tt)_L = ULt . mass (t,T2,T|
+ULt4x1         |1.           |Left-handed charge-2/3 rotation: gauge (t,T,X23,Tt)_L = ULt . mass (t,T2,T|
+ULt4x2         |1.           |Left-handed charge-2/3 rotation: gauge (t,T,X23,Tt)_L = ULt . mass (t,T2,T|
+ULt4x3         |1.           |Left-handed charge-2/3 rotation: gauge (t,T,X23,Tt)_L = ULt . mass (t,T2,T|
+ULt4x4         |1.           |Left-handed charge-2/3 rotation: gauge (t,T,X23,Tt)_L = ULt . mass (t,T2,T|
+URb1x1         |1.           |Right-handed charge -1/3 rotation ( URb1x1 )                              |
+URb1x2         |1.           |Right-handed charge -1/3 rotation ( URb1x2 )                              |
+URb2x1         |1.           |Right-handed charge -1/3 rotation ( URb2x1 )                              |
+URb2x2         |1.           |Right-handed charge -1/3 rotation ( URb2x2 )                              |
+URt1x1         |1.           |Right-handed charge-2/3 rotation ( URt1x1 )                               |
+URt1x2         |1.           |Right-handed charge-2/3 rotation ( URt1x2 )                               |
+URt1x3         |1.           |Right-handed charge-2/3 rotation ( URt1x3 )                               |
+URt1x4         |1.           |Right-handed charge-2/3 rotation ( URt1x4 )                               |
+URt2x1         |1.           |Right-handed charge-2/3 rotation ( URt2x1 )                               |
+URt2x2         |1.           |Right-handed charge-2/3 rotation ( URt2x2 )                               |
+URt2x3         |1.           |Right-handed charge-2/3 rotation ( URt2x3 )                               |
+URt2x4         |1.           |Right-handed charge-2/3 rotation ( URt2x4 )                               |
+URt3x1         |1.           |Right-handed charge-2/3 rotation ( URt3x1 )                               |
+URt3x2         |1.           |Right-handed charge-2/3 rotation ( URt3x2 )                               |
+URt3x3         |1.           |Right-handed charge-2/3 rotation ( URt3x3 )                               |
+URt3x4         |1.           |Right-handed charge-2/3 rotation ( URt3x4 )                               |
+URt4x1         |1.           |Right-handed charge-2/3 rotation ( URt4x1 )                               |
+URt4x2         |1.           |Right-handed charge-2/3 rotation ( URt4x2 )                               |
+URt4x3         |1.           |Right-handed charge-2/3 rotation ( URt4x3 )                               |
+URt4x4         |1.           |Right-handed charge-2/3 rotation ( URt4x4 )                               |
+GG             |1.21977796370|Strong coupling constant at the Z pole   This value will be ignored and ca|
+MZ             |91.1876      |Mass of Z.                                                                |
+MTA            |1.777        |Mass of ta.                                                               |
+MT             |173.         |Mass of t.                                                                |
+MT2            |1000.        |Mass of T2.                                                               |
+MT3            |1500.        |Mass of T3.                                                               |
+MT4            |4000.        |Mass of T4.                                                               |
+MB             |4.7          |Mass of b.                                                                |
+MB2            |1400.        |Mass of B2.                                                               |
+MH             |125.         |Mass of h.                                                                |
+%WZ            |2.4952       |Width of Z.                                                               |
+%WW            |2.085        |Width of W.                                                               |
+%WT            |1.5          |Width of t.                                                               |
+%WT2           |10.          |Width of T2.                                                              |
+%WT3           |10.          |Width of T3.                                                              |
+%WT4           |10.          |Width of T4.                                                              |
+%WB2           |10.          |Width of B2.                                                              |
+%WX53          |10.          |Width of X53.                                                             |
+%WH            |0.00407      |Width of h.                                                               |
+E              |2.71828182845|The base of the natural logarithm.                                        |
+Pi             |3.14159265358|The circumference of a circle divided by the diameter.                    |
