@@ -1175,6 +1175,88 @@ class PyhfUpperLimitComputer:
             logger.warning ( f"pyhf computer will ignore {kwargs}" )
         return self._getUpperLimitOnMu ( evaluationType, nSigma )
 
+    @staticmethod
+    def _fastClsSignalName( spec : dict ) -> Optional[str]:
+        """Return the name of the signal sample inserted by patchMaker, if any."""
+        for ch in spec.get("channels", []):
+            for sample in ch.get("samples", []):
+                if sample.get("name") == "bsm":
+                    return "bsm"
+        return None
+
+    @staticmethod
+    def _fastClsTarget( spec : dict ) -> float:
+        """Choose a signal normalization such that the upper limit on mu is O(1).
+
+        fast_cls keeps the POI within its nominal (0, 10) bounds, so a signal
+        that is too small can push the fit against the bound. Scaling the
+        signal to roughly the observed excess (or its statistical uncertainty)
+        avoids that; the resulting limit is scaled back by the caller.
+        """
+        obs = sum(sum(o.get("data", [])) for o in spec.get("observations", []))
+        bkg = 0.0
+        for ch in spec.get("channels", []):
+            for sample in ch.get("samples", []):
+                if sample.get("name") != "bsm":
+                    bkg += sum(sample.get("data", []))
+        return float(max(abs(obs - bkg), np.sqrt(max(obs, 0.0)), 1.0))
+
+    def _getUpperLimitOnMuFastCls( self, evaluationType : NllEvalType,
+            nSigma : int ) -> Optional[float]:
+        """Compute the upper limit on mu with fast_cls, if available.
+
+        This uses fast_cls.AsymptoticCLs/SparseHistFactory instead of
+        pyhf's own asymptotic calculator. fast_cls.upper_limit() returns
+        the limit on the POI (mu), not on the fiducial cross section. Its
+        ``level`` argument is alpha (= 1 - CL).
+
+        :returns: the upper limit on mu, or None if fast_cls is unavailable
+            or fails, so the caller can fall back to the pyhf implementation.
+        """
+        if fast_cls_mod is None:
+            return None
+        prev_backend = getattr(pyhf.tensorlib, "name", None)
+        try:
+            startUL = time.time()
+            ws = self.updateWorkspace(evaluationType=evaluationType)
+            spec = ws.spec if hasattr(ws, "spec") else ws
+            signalSample = self._fastClsSignalName(spec)
+            k = 1.0
+            if signalSample is not None:
+                # Keep mu in the fitter's nominal range; scale the limit back below.
+                spec, k = fast_cls_mod.rescale_sample(
+                    spec, signalSample, self._fastClsTarget(spec))
+            try:
+                calc = fast_cls_mod.AsymptoticCLs(spec, backend="sparse")
+            except Exception:
+                calc = fast_cls_mod.AsymptoticCLs(spec, backend="pyhf")
+            obs, exp = calc.upper_limit(level=1.0 - self.cl)
+            obs *= k
+            exp = [x * k for x in exp]
+            self._last_fast_cls = calc
+            if evaluationType == observed and nSigma == 0:
+                ul = obs
+            elif evaluationType in [apriori, aposteriori] and nSigma == 0:
+                ul = exp[2]
+            else:
+                idx = max(0, min(4, 2 + int(nSigma)))
+                ul = exp[idx]
+            # fast_cls returns mu relative to the current signal normalization.
+            # Convert back to absolute mu, exactly like CLs() does with mu / self.scale.
+            ul *= self.scale
+            endUL = time.time()
+            logger.debug( f"getUpperLimitOnMu (fast_cls) elapsed time : {endUL-startUL:1.4f} secs" )
+            return float(ul)
+        except Exception as e:
+            logger.warning(f"fast_cls upper limit failed for {self.name}, falling back to pyhf: {e}")
+            return None
+        finally:
+            if prev_backend is not None:
+                try:
+                    pyhf.set_backend(prev_backend)
+                except Exception:
+                    pass
+
     @lru_cache
     def _getUpperLimitOnMu( self, evaluationType : NllEvalType=observed,
                            nSigma : int = 0 ) -> float:
@@ -1204,30 +1286,9 @@ class PyhfUpperLimitComputer:
                 return None
 
             # Hack: use fast_cls AsymptoticCLs/SparseHistFactory when available.
-            if fast_cls_mod is not None:
-                try:
-                    ws = self.updateWorkspace(evaluationType=evaluationType)
-                    spec = ws.spec if hasattr(ws, "spec") else ws
-                    backend = "sparse"
-                    try:
-                        calc = fast_cls_mod.AsymptoticCLs(spec, backend=backend)
-                    except Exception:
-                        calc = fast_cls_mod.AsymptoticCLs(spec, backend="pyhf")
-                    obs, exp = calc.upper_limit(level=self.cl)
-                    self._last_fast_cls = calc
-                    if evaluationType == observed and nSigma == 0:
-                        ul = obs
-                    elif evaluationType in [apriori, aposteriori] and nSigma == 0:
-                        ul = exp[2]
-                    else:
-                        idx = 2 + int(nSigma)
-                        idx = max(0, min(4, idx))
-                        ul = exp[idx]
-                    endUL = time.time()
-                    logger.debug( f"getUpperLimitOnMu (fast_cls) elapsed time : {endUL-startUL:1.4f} secs" )
-                    return float(ul)
-                except Exception as e:
-                    logger.warning(f"fast_cls upper limit failed for {self.name}, falling back to pyhf: {e}")
+            ul = self._getUpperLimitOnMuFastCls(evaluationType, nSigma)
+            if ul is not None:
+                return ul
 
             # Rescaling signals so that mu is in [0, 10]
             factor = 3.0
