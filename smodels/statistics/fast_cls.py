@@ -445,14 +445,15 @@ def rescale_sample(spec, sample, target=1000.0):
     return spec, k
 
 
-def upper_limit(spec, backend="sparse", signal_sample=None, target=1000.0):
-    """95% CL CLs upper limits on the POI: (obs, [exp -2s, -1s, median, +1s, +2s], calculator).
-    With signal_sample, that sample is first scaled to `target` events and the limits scaled back."""
+def upper_limit(spec, backend="sparse", signal_sample=None, target=1000.0, level=0.05):
+    """CLs upper limits on the POI: (obs, [exp -2s, -1s, median, +1s, +2s], calculator).
+    With signal_sample, that sample is first scaled to `target` events and the limits scaled back.
+    ``level`` is alpha (= 1 - CL)."""
     k = 1.0
     if signal_sample:
         spec, k = rescale_sample(spec, signal_sample, target)
     c = AsymptoticCLs(spec, backend)
-    obs, exp = c.upper_limit()
+    obs, exp = c.upper_limit(level=level)
     return obs * k, [x * k for x in exp], c
 
 # =============================================================================================
