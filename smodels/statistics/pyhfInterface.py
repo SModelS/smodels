@@ -1220,13 +1220,18 @@ class PyhfUpperLimitComputer:
             startUL = time.time()
             ws = self.updateWorkspace(evaluationType=evaluationType)
             spec = ws.spec if hasattr(ws, "spec") else ws
-            signalSample = self._fastClsSignalName(spec)
-            target = self._fastClsTarget(spec) if signalSample is not None else None
+            #signalSample = self._fastClsSignalName(spec)
+            #target = self._fastClsTarget(spec) if signalSample is not None else None
+            signalSample = None
+            target = 1000.
+            print ( f"target {target}" )
             for backend in ("sparse", "pyhf"):
                 try:
+                    print ( f"now traing to compute" )
                     obs, exp, calc = fast_cls_mod.upper_limit(
                         spec, backend=backend, signal_sample=signalSample,
                         target=target, level=1.0 - self.cl)
+                    print ( f"ul {obs}" )
                     if backend == "pyhf":
                         logger.warning(
                             f"fast_cls sparse backend failed for {self.name}; "
