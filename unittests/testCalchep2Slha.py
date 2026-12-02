@@ -148,6 +148,8 @@ class Calchep2SlhaTest(unittest.TestCase):
             self.assertFalse([x for x in xsecs if x.pid == (-6000026, 6000026)])
 
             # Check the output file
+            with open(tmpfile) as f:
+                self.checkLayout(f.read(), os.path.basename(slhafile))
             data = pyslha.readSLHAFile(tmpfile)
             # input blocks are kept
             for block in ['MCHM', 'ULTMIX', 'URTMIX', 'ULBMIX', 'URBMIX',
@@ -182,6 +184,71 @@ class Calchep2SlhaTest(unittest.TestCase):
             raise e
         os.remove(tmpfile)
 
+    def checkLayout(self, text, inputName=None):
+        """ check the layout of an SLHA file written by the wrapper: a single
+            comment line with the input file (basename), then CALCHEPPAR, MASS,
+            other blocks, QNUMBERS, DECAY and XSECTION blocks """
+
+        lines = text.splitlines()
+        sections = [l.split()[0].upper() + ("" if not l.upper().startswith("BLOCK")
+                                            else " " + l.split()[1].upper())
+                    for l in lines if re.match(r"(BLOCK|DECAY|XSECTION)\s", l, re.I)]
+        if inputName is not None:
+            self.assertEqual(lines[0], f"{calchepWrapper.INPUT_COMMENT}{inputName}")
+            first = 1
+        else:
+            first = 0
+        # no other comment before the first block
+        firstBlock = next(i for i, l in enumerate(lines) if l.strip() and
+                          not l.startswith("#"))
+        self.assertFalse([l for l in lines[first:firstBlock] if l.strip()])
+        self.assertEqual(sum(l.startswith(calchepWrapper.INPUT_COMMENT) for l in lines),
+                         first)
+        self.assertEqual(sections[0], "BLOCK CALCHEPPAR")
+        self.assertEqual(sections[1], "BLOCK MASS")
+        rank = {"BLOCK QNUMBERS": 1, "DECAY": 2, "XSECTION": 3}
+        ranks = [rank.get(s, 0) for s in sections[2:]]
+        self.assertEqual(ranks, sorted(ranks), msg=str(sections))
+        self.assertIn(3, ranks)
+        self.assertIn(2, ranks)
+        self.assertIn(1, ranks)
+        # entries of each BLOCK sorted by their indices
+        block, keys = None, []
+        for l in lines + ["BLOCK END"]:
+            tokens = l.split("#")[0].split()
+            if not tokens:
+                continue
+            if re.match(r"(BLOCK|DECAY|XSECTION)$", tokens[0], re.I):
+                self.assertEqual(keys, sorted(keys), msg=f"block {block}")
+                block = " ".join(tokens[:2]) if tokens[0].upper() == "BLOCK" else None
+                keys = []
+            elif block is not None:
+                keys.append(tuple(int(t) for t in tokens[:-1]))
+
+    def testStandalone(self):
+        """ test the output layout without an input SLHA file """
+
+        tool = getTool()
+        if tool is None:
+            self.skipTest("calchep2slha is not available")
+
+        fnew = tempfile.mkstemp(suffix=".slha")
+        os.close(fnew[0])
+        tmpfile = fnew[1]
+        try:
+            xsecs = tool.run(modelDir, parameters={'vev': 246., 'xi': 0.1},
+                             outputFile=tmpfile, sqrts=[13], bsm=['t2', 'X53'])
+            with open(tmpfile) as f:
+                out = f.read()
+            self.checkLayout(out)
+            data = pyslha.readSLHAFile(tmpfile)
+            self.assertEqual(set(data.decays), {6000006, 7000005})
+            self.assertEqual(len(re.findall(r"^XSECTION\s", out, re.M)), len(xsecs))
+        except Exception as e:
+            logger.error ( f"check {tmpfile}" )
+            raise e
+        os.remove(tmpfile)
+
     def testUpdateInPlace(self):
         """ test updating an SLHA file in place, twice: the recomputed blocks
             must replace the old ones (no duplicates) """
@@ -208,7 +275,7 @@ class Calchep2SlhaTest(unittest.TestCase):
             self.assertEqual(len(xsecs1), len(xsecs2))
             self.assertEqual(nLines(r"^XSECTION\s", out1), len(xsecs1))
             self.assertEqual(nLines(r"^XSECTION\s", out2), len(xsecs2))
-            self.assertEqual(out2.count(calchepWrapper.HEADER_BEGIN), 1)
+            self.checkLayout(out2, os.path.basename(tmpfile))
             for pid in [6000006, 6000016, 6000026, 6000005, 7000005]:
                 self.assertEqual(nLines(rf"^DECAY\s+{pid}\s", out2), 1, msg=str(pid))
                 self.assertEqual(nLines(rf"^BLOCK\s+QNUMBERS\s+{pid}\s", out2), 1,
