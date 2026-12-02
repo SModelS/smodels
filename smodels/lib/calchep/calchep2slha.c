@@ -10,6 +10,7 @@
  * Run with --help for usage.
  */
 #include <stdio.h>
+#include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
@@ -24,6 +25,9 @@
 #include "dynamicME/include/dynamic_cs.h"
 #include "dynamicME/include/vp.h"
 #include "VandP.h"
+#ifndef P_NAME_SIZE
+#define P_NAME_SIZE 12  /* as in calchep include/VandP_size.h */
+#endif
 #include "version.h"
 
 #include "hadronXsec.h"
@@ -41,6 +45,7 @@ typedef struct {
   char *pdfName;
   int nf;
   double minXsec;          /* pb */
+  double minBr;            /* BRs below this are not written */
   double kappa;            /* mu_R = mu_F = kappa * (m1+m2)/2 */
   char *bsmList;           /* explicit list of BSM particles */
   char *excludeList;       /* BSM particles to exclude from production */
@@ -89,6 +94,7 @@ static void usage(const char *prog)
 "\n"
 "Decays:\n"
 "      --no-decays        skip the DECAY blocks\n"
+"      --min-br B         do not write decay channels with BR < B (default 1e-6)\n"
 "      --keep-offshell-v  print X -> Y W(*)/Z(*) below threshold as 2-body decays instead of\n"
 "                         expanding them into 3-body X -> Y f f' using BR(W/Z -> f f')\n"
 "\n"
@@ -125,6 +131,100 @@ static char *trimStr(char *s)
   char *e = s + strlen(s);
   while (e > s && (e[-1] == ' ' || e[-1] == '\t' || e[-1] == '\n' || e[-1] == '\r')) *--e = 0;
   return s;
+}
+
+/* Same output as CalcHEP's slhaDecayPrint (dynamicME/kin4.c), but channels with
+   BR < minBr are not written. The cut is applied to the BR as written, i.e. after
+   expanding X -> Y V* into X -> Y f f' (dVirt). Omitted BRs are NOT renormalised:
+   the width is the full width and the sum of omitted BRs is given as a comment.
+   Channels are written in order of decreasing BR.
+   The txtList returned by pWidth belongs to CalcHEP's decay table: not freed.  */
+/* Decay channels of one particle, collected so they can be sorted by BR.     */
+typedef struct { double br; char txt[256]; } DecayLine;
+typedef struct { DecayLine *l; int n, nmax; } DecayList;
+
+static void addDecay(DecayList *d, double br, const char *fmt, ...)
+{
+  if (d->n == d->nmax) {
+    d->nmax = d->nmax ? 2 * d->nmax : 32;
+    d->l = realloc(d->l, d->nmax * sizeof(DecayLine));
+    if (!d->l) { fprintf(stderr, "out of memory\n"); exit(1); }
+  }
+  va_list ap;
+  va_start(ap, fmt);
+  vsnprintf(d->l[d->n].txt, sizeof d->l[d->n].txt, fmt, ap);
+  va_end(ap);
+  d->l[d->n++].br = br;
+}
+
+static int cmpDecay(const void *a, const void *b)   /* descending BR */
+{
+  double x = ((const DecayLine *)a)->br, y = ((const DecayLine *)b)->br;
+  return (x < y) - (x > y);
+}
+
+static int printDecay(char *name, int dVirt, double minBr, FILE *f)
+{
+  txtList all;
+  char N[5][P_NAME_SIZE], buf[200], ids[64];
+  int id[5];
+  double omitted = 0;
+  DecayList d = {NULL, 0, 0};
+
+  int PDG = pNum(name);
+  if (!PDG) return 0;
+  fprintf(f, "DECAY %d  %E  # %s\n", PDG, pWidth(name, &all), name);
+  for (; all; all = all->next) {
+    double br;
+    int dim;
+    char *chB, *chE;
+    if (sscanf(all->txt, "%lf", &br) != 1) continue;
+    chB = strstr(all->txt, "->");
+    if (!chB) continue;
+    chB += 2;
+    for (dim = 0, chE = chB - 1; chE && dim < 5; dim++, chE = strchr(chE + 1, ',')) {
+      buf[0] = 0;
+      sscanf(chE + 1, "%199[^,]", buf);
+      snprintf(N[dim], P_NAME_SIZE, "%s", trimStr(buf));
+      id[dim] = pNum(N[dim]);
+    }
+    if (dVirt && dim == 2 && pMass(name) <= pMass(N[0]) + pMass(N[1])) {
+      int v[2];
+      for (int k = 0; k < 2; k++) v[k] = (id[k] == 23 || abs(id[k]) == 24);
+      if (v[0] || v[1]) {
+        if (id[0] != id[1]) br /= 2;
+        for (int k = 0; k < 2; k++) if (v[k]) {
+          txtList LV;
+          pWidth(N[k], &LV);
+          for (; LV; LV = LV->next) {
+            double brV;
+            char name1[64], name2[64];
+            char *chD = strstr(LV->txt, "->");
+            if (!chD || sscanf(LV->txt, "%lf", &brV) != 1) continue;
+            chD += 2;
+            if (sscanf(chD, "%63[^,],%63s", name1, name2) != 2) continue;
+            snprintf(buf, sizeof buf, "%s", trimStr(name1));
+            if (br * brV < minBr) { omitted += br * brV; continue; }
+            addDecay(&d, br * brV, "   %E  3  %d  %d  %d  # %s,%s->%s\n", br * brV, id[1 - k],
+                     pNum(buf), pNum(name2), N[1 - k], N[k], chD);
+          }
+          if (id[0] == id[1]) break;
+        }
+        continue;
+      }
+    }
+    if (br < minBr) { omitted += br; continue; }
+    ids[0] = 0;
+    for (int i = 0; i < dim; i++)
+      snprintf(ids + strlen(ids), sizeof ids - strlen(ids), " %d", id[i]);
+    addDecay(&d, br, "   %E  %d  %s  # %s\n", br, dim, ids, trimStr(chB));
+  }
+  qsort(d.l, d.n, sizeof(DecayLine), cmpDecay);
+  for (int i = 0; i < d.n; i++) fputs(d.l[i].txt, f);
+  free(d.l);
+  if (omitted > 0) fprintf(f, "#  %E  # sum of omitted BRs (BR < %G)\n", omitted, minBr);
+  fprintf(f, "\n");
+  return PDG;
 }
 
 /* Configuration file: one 'key = value' per line; '#' or '!' start a comment.
@@ -170,6 +270,7 @@ static int readConfig(const char *fname, Options *o)
     else if (!strcmp(key, "nf"))               o->nf = atoi(val);
     else if (!strcmp(key, "kappa"))            o->kappa = atof(val);
     else if (!strcmp(key, "minXsec"))          o->minXsec = atof(val);
+    else if (!strcmp(key, "minBr"))            o->minBr = atof(val);
     else if (!strcmp(key, "bsm"))              o->bsmList = sval;
     else if (!strcmp(key, "exclude"))          o->excludeList = sval;
     else if (!strcmp(key, "process"))          o->testProc = sval;
@@ -364,18 +465,19 @@ int main(int argc, char **argv)
   o.pdfName = "cteq6l1";
   o.nf = 5;
   o.minXsec = 1.E-6;
+  o.minBr = 1.E-6;
   o.kappa = 1;
   o.doDecays = o.doSingle = o.doPair = o.darkFilter = o.expandOffshellV = 1;
   o.sets = NULL;
   int listPDF = 0;
 
-  enum { O_SQRTS = 1000, O_PDF, O_NF, O_KAPPA, O_MINX, O_NOSINGLE, O_NOPAIR, O_NOXSEC, O_ALLPAIRS,
+  enum { O_SQRTS = 1000, O_PDF, O_NF, O_KAPPA, O_MINX, O_MINBR, O_NOSINGLE, O_NOPAIR, O_NOXSEC, O_ALLPAIRS,
          O_BSM, O_EXCL, O_NODEC, O_KEEPV, O_PROC, O_LISTPDF };
   static struct option lopts[] = {
     {"config", 1, 0, 'c'}, {"model", 1, 0, 'm'}, {"model-num", 1, 0, 'n'}, {"params", 1, 0, 'p'}, {"set", 1, 0, 's'},
     {"output", 1, 0, 'o'}, {"workdir", 1, 0, 'w'}, {"verbose", 0, 0, 'v'}, {"help", 0, 0, 'h'},
     {"sqrts", 1, 0, O_SQRTS}, {"pdf", 1, 0, O_PDF}, {"nf", 1, 0, O_NF}, {"kappa", 1, 0, O_KAPPA},
-    {"min-xsec", 1, 0, O_MINX}, {"no-single", 0, 0, O_NOSINGLE}, {"no-pair", 0, 0, O_NOPAIR},
+    {"min-xsec", 1, 0, O_MINX}, {"min-br", 1, 0, O_MINBR}, {"no-single", 0, 0, O_NOSINGLE}, {"no-pair", 0, 0, O_NOPAIR},
     {"no-xsec", 0, 0, O_NOXSEC}, {"all-pairs", 0, 0, O_ALLPAIRS}, {"bsm", 1, 0, O_BSM},
     {"exclude", 1, 0, O_EXCL}, {"no-decays", 0, 0, O_NODEC}, {"keep-offshell-v", 0, 0, O_KEEPV},
     {"process", 1, 0, O_PROC}, {"list-pdf", 0, 0, O_LISTPDF}, {0, 0, 0, 0}};
@@ -396,6 +498,7 @@ int main(int argc, char **argv)
       case O_NF: o.nf = atoi(optarg); break;
       case O_KAPPA: o.kappa = atof(optarg); break;
       case O_MINX: o.minXsec = atof(optarg); break;
+      case O_MINBR: o.minBr = atof(optarg); break;
       case O_NOSINGLE: o.doSingle = 0; break;
       case O_NOPAIR: o.doPair = 0; break;
       case O_NOXSEC: o.doSingle = o.doPair = 0; break;
@@ -519,7 +622,7 @@ int main(int argc, char **argv)
     if (!VWdecay || !VZdecay) { VWdecay = VZdecay = 1; cleanDecayTable(); }
     for (int k = 0; k < nBSM; k++) {
       ModelPrtclsStr *p = ModelPrtcls + bsm[k];
-      slhaDecayPrint(p->name, o.expandOffshellV, f);
+      printDecay(p->name, o.expandOffshellV, o.minBr, f);
       if (o.verbose) printf("  %-8s width = %.4E GeV\n", p->name, pWidth(p->name, NULL));
     }
   }

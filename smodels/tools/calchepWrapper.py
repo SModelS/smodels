@@ -273,7 +273,7 @@ class CalcHEPWrapper(WrapperBase):
         :param slhaMap: optional mapping from SLHA entries to CalcHEP parameter names,
                         e.g. {"MH0": "MHX", "MASS:36": "MH3", "DECAY:23": "wZ"}
         :param options: further options, named as in smodels/etc/calchep2slha.cfg, e.g.
-                        modelNumber, sqrts, pdf, nf, kappa, minXsec, bsm, exclude,
+                        modelNumber, sqrts, pdf, nf, kappa, minXsec, minBr, bsm, exclude,
                         singleProduction, pairProduction, darkSectorFilter,
                         computeDecays, expandOffshellV, workDir, verbose
         :returns: XSectionList with the cross sections computed in this run
@@ -713,6 +713,7 @@ def main(args) -> None:
 
     options = dict(modelNumber=args.modelnumber, sqrts=args.sqrts, pdf=args.pdf,
                    nf=args.nf, kappa=args.kappa, minXsec=args.minxsec,
+                   minBr=args.minbr,
                    singleProduction=not args.nosingle, pairProduction=not args.nopair,
                    darkSectorFilter=not args.allpairs, computeDecays=not args.nodecays,
                    expandOffshellV=not args.keepoffshellv)
@@ -764,6 +765,7 @@ def addArguments(ap) -> None:
     ap.add_argument("--nf", type=int, default=5, help="quark flavours in the proton (default: 5)")
     ap.add_argument("--kappa", type=float, default=1.0, help="scale factor, muR = muF = kappa*(m1+m2)/2 (default: 1)")
     ap.add_argument("--minxsec", type=float, default=1e-6, help="minimum cross section in pb (default: 1e-6)")
+    ap.add_argument("--minbr", type=float, default=1e-6, help="decay channels with BR below this value are not written (default: 1e-6)")
     ap.add_argument("--bsm", nargs="+", help="CalcHEP names of the BSM states (default: all non-SM)")
     ap.add_argument("--exclude", nargs="+", help="BSM states not to be produced")
     ap.add_argument("--nosingle", action="store_true", help="skip p p -> X")
