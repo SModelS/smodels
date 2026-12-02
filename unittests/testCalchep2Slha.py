@@ -249,6 +249,51 @@ class Calchep2SlhaTest(unittest.TestCase):
             raise e
         os.remove(tmpfile)
 
+    def testDecays3Body(self):
+        """ test the non-resonant 1->3 decays (decays3body). Needs the fix of
+            CalcHEP's kin4.c applied by installer.py. The first run compiles all
+            1->3 matrix elements of the model (several minutes) """
+
+        tool = getTool()
+        if tool is None:
+            self.skipTest("calchep2slha is not available")
+        if tool.kin4Status() == "unpatched":
+            self.skipTest("CalcHEP without the kin4.c fix")
+
+        fnew = tempfile.mkstemp(suffix=".slha")
+        os.close(fnew[0])
+        tmpfile = fnew[1]
+        try:
+            tool.run(modelDir, slhaFile=slhafile, outputFile=tmpfile,
+                     singleProduction=False, pairProduction=False,
+                     decays3body=True)
+            data = pyslha.readSLHAFile(tmpfile)
+            # total widths: 2-body + non-resonant 1->3
+            refWidths = {6000006: 30.3403, 6000016: 57.0678, 6000005: 21.1280,
+                         7000005: 22.5416, 6000026: 1326.344}
+            for pid, width in refWidths.items():
+                self.assertAlmostEqual(data.decays[pid].totalwidth/width, 1., 3,
+                                       msg=str(pid))
+                self.assertAlmostEqual(sum(d.br for d in data.decays[pid].decays), 1., 3)
+            partial = lambda pid, ids: sum(d.br for d in data.decays[pid].decays
+                                           if sorted(d.ids) == sorted(ids)) \
+                                       * data.decays[pid].totalwidth
+            # 2-body partial widths are unchanged
+            self.assertAlmostEqual(partial(6000006, [6, 23])/19.2119, 1., 3)
+            self.assertAlmostEqual(partial(7000005, [6, 24])/21.9277, 1., 3)
+            # 1->3 through an off-shell W (skipped by CalcHEP with VWdecay on)
+            # (MadWidth: 0.4383 GeV)
+            self.assertAlmostEqual(partial(6000005, [-6, 5, 6])/0.4367, 1., 2)
+            self.assertAlmostEqual(partial(7000005, [-5, 6, 6])/0.3403, 1., 2)
+            # resonant 1->3 processes must be excluded (kin4.c fix):
+            # X53 -> t W+ with t -> b W+, t2 -> t Z with t -> b W+
+            self.assertEqual(partial(7000005, [5, 24, 24]), 0.)
+            self.assertEqual(partial(6000006, [5, 23, 24]), 0.)
+        except Exception as e:
+            logger.error ( f"check {tmpfile}" )
+            raise e
+        os.remove(tmpfile)
+
     def testUpdateInPlace(self):
         """ test updating an SLHA file in place, twice: the recomputed blocks
             must replace the old ones (no duplicates) """

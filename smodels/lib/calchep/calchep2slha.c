@@ -50,6 +50,7 @@ typedef struct {
   char *bsmList;           /* explicit list of BSM particles */
   char *excludeList;       /* BSM particles to exclude from production */
   int doDecays, doSingle, doPair, darkFilter, expandOffshellV;
+  int decays3body;          /* add non-resonant 1->3 decays (pWidthPref(name,1)) */
   int verbose;
   char *testProc;          /* compute one process and exit */
 } Options;
@@ -97,6 +98,10 @@ static void usage(const char *prog)
 "      --min-br B         do not write decay channels with BR < B (default 1e-6)\n"
 "      --keep-offshell-v  print X -> Y W(*)/Z(*) below threshold as 2-body decays instead of\n"
 "                         expanding them into 3-body X -> Y f f' using BR(W/Z -> f f')\n"
+"      --3body            also compute 1->3 decays of the BSM states (processes with a\n"
+"                         propagator that can be on-shell are excluded, as they are already\n"
+"                         included in the 2-body channels). Needs CalcHEP with the kin4.c\n"
+"                         fix applied by installer.py. Slow on the first run.\n"
 "\n"
 "Other:\n"
 "      --process A[,B]    compute sigma(p p -> A [B]) only, print it and exit\n"
@@ -162,6 +167,9 @@ static int cmpDecay(const void *a, const void *b)   /* descending BR */
   double x = ((const DecayLine *)a)->br, y = ((const DecayLine *)b)->br;
   return (x < y) - (x > y);
 }
+
+/* in CalcHEP's dynamic_me.a (kin4.c), not declared in its headers */
+extern int pWidthPref(const char *name, int pref);
 
 static int printDecay(char *name, int dVirt, double minBr, FILE *f)
 {
@@ -280,6 +288,7 @@ static int readConfig(const char *fname, Options *o)
     else if (!strcmp(key, "pairProduction"))   { if (cfgBool(val, &b)) bad = 1; else o->doPair = b; }
     else if (!strcmp(key, "darkSectorFilter")) { if (cfgBool(val, &b)) bad = 1; else o->darkFilter = b; }
     else if (!strcmp(key, "expandOffshellV"))  { if (cfgBool(val, &b)) bad = 1; else o->expandOffshellV = b; }
+    else if (!strcmp(key, "decays3body"))      { if (cfgBool(val, &b)) bad = 1; else o->decays3body = b; }
     else { fprintf(stderr, "%s:%d: unknown key '%s'\n", fname, ln, key); nerr++; continue; }
     if (bad) { fprintf(stderr, "%s:%d: invalid value '%s' for '%s'\n", fname, ln, val, key); nerr++; }
   }
@@ -472,7 +481,7 @@ int main(int argc, char **argv)
   int listPDF = 0;
 
   enum { O_SQRTS = 1000, O_PDF, O_NF, O_KAPPA, O_MINX, O_MINBR, O_NOSINGLE, O_NOPAIR, O_NOXSEC, O_ALLPAIRS,
-         O_BSM, O_EXCL, O_NODEC, O_KEEPV, O_PROC, O_LISTPDF };
+         O_BSM, O_EXCL, O_NODEC, O_KEEPV, O_3BODY, O_PROC, O_LISTPDF };
   static struct option lopts[] = {
     {"config", 1, 0, 'c'}, {"model", 1, 0, 'm'}, {"model-num", 1, 0, 'n'}, {"params", 1, 0, 'p'}, {"set", 1, 0, 's'},
     {"output", 1, 0, 'o'}, {"workdir", 1, 0, 'w'}, {"verbose", 0, 0, 'v'}, {"help", 0, 0, 'h'},
@@ -480,6 +489,7 @@ int main(int argc, char **argv)
     {"min-xsec", 1, 0, O_MINX}, {"min-br", 1, 0, O_MINBR}, {"no-single", 0, 0, O_NOSINGLE}, {"no-pair", 0, 0, O_NOPAIR},
     {"no-xsec", 0, 0, O_NOXSEC}, {"all-pairs", 0, 0, O_ALLPAIRS}, {"bsm", 1, 0, O_BSM},
     {"exclude", 1, 0, O_EXCL}, {"no-decays", 0, 0, O_NODEC}, {"keep-offshell-v", 0, 0, O_KEEPV},
+    {"3body", 0, 0, O_3BODY},
     {"process", 1, 0, O_PROC}, {"list-pdf", 0, 0, O_LISTPDF}, {0, 0, 0, 0}};
   int c;
   while ((c = getopt_long(argc, argv, "c:m:n:p:s:o:w:vh", lopts, NULL)) != -1) {
@@ -507,6 +517,7 @@ int main(int argc, char **argv)
       case O_EXCL: o.excludeList = optarg; break;
       case O_NODEC: o.doDecays = 0; break;
       case O_KEEPV: o.expandOffshellV = 0; break;
+      case O_3BODY: o.decays3body = 1; break;
       case O_PROC: o.testProc = optarg; break;
       case O_LISTPDF: listPDF = 1; break;
       default: usage(argv[0]); return 1;
@@ -619,7 +630,14 @@ int main(int argc, char **argv)
   if (o.doDecays) {
     printf("computing decay widths and branching ratios ...\n");
     fflush(stdout);
-    if (!VWdecay || !VZdecay) { VWdecay = VZdecay = 1; cleanDecayTable(); }
+    if (o.decays3body) {
+      /* 2-body + non-resonant 1->3 channels (CalcHEP's pWidthPlus). With VWdecay/VZdecay on,
+         CalcHEP skips every 1->3 process with a W/Z propagator (e.g. X -> t W*(-> t b~)), so they
+         are switched off here; X -> Y V* below threshold then appears as explicit 1->3 decays. */
+      VWdecay = VZdecay = 0;
+      cleanDecayTable();
+      for (int k = 0; k < nBSM; k++) pWidthPref(ModelPrtcls[bsm[k]].name, 1);
+    } else if (!VWdecay || !VZdecay) { VWdecay = VZdecay = 1; cleanDecayTable(); }
     for (int k = 0; k < nBSM; k++) {
       ModelPrtclsStr *p = ModelPrtcls + bsm[k];
       printDecay(p->name, o.expandOffshellV, o.minBr, f);

@@ -49,6 +49,15 @@ an error instead.
 CalcHEP needs a C compiler, `make` and the X11 development libraries (e.g. `libx11-dev`).
 A CalcHEP build cannot be moved, because its absolute path is compiled into it. If the
 folder is moved, `installer.py` detects this and rebuilds CalcHEP from the tarball.
+
+`installer.py` also patches `c_source/dynamicME/kin4.c` of CalcHEP 3.9.2 before compiling
+it (an existing build is patched and recompiled by the next `make`). In 3.9.2, the masses
+used to exclude 1->3 decays with a propagator that can go on-shell are never set (the call
+that sets them is commented out together with a debug printout). Resonant processes are
+then integrated, which double counts the 2-body decays or diverges. This only matters for
+`--3body`. `./installer.py -c` reports whether the fix is applied. An external CalcHEP
+(`make CALCHEP=...`) is not patched, and `--3body` is refused by the Python wrapper if it
+has the bug.
 CalcHEP is optional, so it is **not** part of `make -C smodels/lib`, which is the default
 target that `setup.py` runs during `pip install`.
 
@@ -88,6 +97,7 @@ Main options (see `--help` for the full list):
 | `--exclude LIST` | – | do not produce these states (their decays are still written) |
 | `--all-pairs` | off | turn off the dark-sector filter |
 | `--keep-offshell-v` | off | print $X\to Y V^{(*)}$ below threshold as a 2-body decay instead of expanding it |
+| `--3body` | off | also compute non-resonant 1->3 decays of the BSM states (see below) |
 | `--no-single/--no-pair/--no-xsec/--no-decays` | | skip parts of the calculation |
 | `--process A,B` | | print $\sigma(pp\to AB)$ only (for checks) |
 
@@ -120,7 +130,7 @@ xsecs = tool.run("smodels/lib/calchep/calchep_3.9.2/models", {"MHX": 80, "MH3": 
 
 Keyword options have the same names as the config keys (`modelNumber`, `sqrts`, `pdf`,
 `nf`, `kappa`, `minXsec`, `bsm`, `exclude`, `singleProduction`, `pairProduction`,
-`darkSectorFilter`, `computeDecays`, `expandOffshellV`, `workDir`, `verbose`). Lists and
+`darkSectorFilter`, `computeDecays`, `expandOffshellV`, `decays3body`, `workDir`, `verbose`). Lists and
 booleans are converted automatically, and an unknown key raises an error. If no `workDir`
 is given, each model gets its own cache directory under `~/.cache/smodels/calchep2slha/`,
 so repeated runs in a scan reuse the generated matrix elements.
@@ -219,6 +229,17 @@ cache (`*.nodiag`) and is not regenerated on later runs.
   $W^{(*)}/Z^{(*)}$ include the off-shell region. By default, a below-threshold
   $X\to YV^*$ is written as $X\to Yf\bar f'$ with $V$ branching ratios. Loop-induced
   decays are only present if the model contains the effective vertices.
+* **1->3 decays (`--3body`, `decays3body = on`).** CalcHEP's `pWidthPref(name, 1)` is used
+  for the BSM states: the 2-body decays plus all 1->3 processes in which no propagator
+  can be on-shell (those are already included in the 2-body decays, in the narrow-width
+  approximation). The exclusion is per process, not per diagram: a final state that can
+  also be reached through an on-shell intermediate state is dropped completely. MadWidth
+  instead drops only the resonant diagrams, so the two codes can differ for such final
+  states. During this step `VWdecay`/`VZdecay` are switched off, since with them CalcHEP
+  skips every 1->3 process with a $W$ or $Z$ propagator (e.g. $X\to tW^{+*}(\to t\bar b)$).
+  A below-threshold $X\to YV^*$ then comes out directly as $X\to Yf\bar f'$. If no 2-body
+  decay is open, the next multiplicity (4-body) is added instead. All 1->3 matrix elements
+  are generated and compiled on the first run, which can take several minutes per model.
 * Only the particle's `DECAY` block is written. SModelS assumes CP-conjugate decays for
   the antiparticle.
 * **Scale** is fixed per process (`scale_scheme = 0`, "average mass"). The XSECTION

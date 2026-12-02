@@ -151,6 +151,20 @@ class CalcHEPWrapper(WrapperBase):
         logger.info(f"Compilation of {self.name} succeeded!")
         return True
 
+    def kin4Status(self) -> str:
+        """ status of the CalcHEP fix needed for 1->3 decays (see installer.py):
+        'patched', 'unpatched' or 'unknown' (sources not found or other version) """
+        fname = os.path.join(self.calchepPath, "c_source", "dynamicME", "kin4.c")
+        if not os.path.isfile(fname):
+            return "unknown"
+        with open(fname) as f:
+            txt = f.read()
+        if "SModelS fix: set the masses used by the on-shell filter" in txt:
+            return "patched"
+        if '//           for(int i=0;i<nout+1;i++) printf("%s ",  cc->interface->pinf(' in txt:
+            return "unpatched"
+        return "unknown"
+
     @staticmethod
     def _readKeys(cfgfile: str) -> set:
         """ get the option names defined in the template configuration file """
@@ -275,7 +289,7 @@ class CalcHEPWrapper(WrapperBase):
         :param options: further options, named as in smodels/etc/calchep2slha.cfg, e.g.
                         modelNumber, sqrts, pdf, nf, kappa, minXsec, minBr, bsm, exclude,
                         singleProduction, pairProduction, darkSectorFilter,
-                        computeDecays, expandOffshellV, workDir, verbose
+                        computeDecays, expandOffshellV, decays3body, workDir, verbose
         :returns: XSectionList with the cross sections computed in this run
         """
         if not self.checkInstallation(compile=self.maycompile):
@@ -285,6 +299,12 @@ class CalcHEPWrapper(WrapperBase):
             logger.error(msg)
             raise SModelSError(msg)
 
+        if options.get("decays3body") and self.kin4Status() == "unpatched":
+            msg = (f"decays3body requires the fix of c_source/dynamicME/kin4.c (CalcHEP 3.9.2 bug "
+                   f"in the on-shell filter of 1->3 decays), not applied in {self.calchepPath}. "
+                   f"Use the CalcHEP built by smodels/lib/calchep/installer.py, which applies it.")
+            logger.error(msg)
+            raise SModelSError(msg)
         self.tempdir = None  # new temporary directory for every run
         if outputFile is None:
             outputFile = os.path.join(self.tempDirectory(), "calchep2slha.slha")
@@ -808,7 +828,7 @@ def main(args) -> None:
                    minBr=args.minbr,
                    singleProduction=not args.nosingle, pairProduction=not args.nopair,
                    darkSectorFilter=not args.allpairs, computeDecays=not args.nodecays,
-                   expandOffshellV=not args.keepoffshellv)
+                   expandOffshellV=not args.keepoffshellv, decays3body=args.threebody)
     if args.bsm:
         options["bsm"] = args.bsm
     if args.exclude:
@@ -864,6 +884,8 @@ def addArguments(ap) -> None:
     ap.add_argument("--nopair", action="store_true", help="skip p p -> X Y")
     ap.add_argument("--allpairs", action="store_true", help="disable the dark-sector filter")
     ap.add_argument("--nodecays", action="store_true", help="skip DECAY blocks")
+    ap.add_argument("--3body", dest="threebody", action="store_true",
+                    help="also compute non-resonant 1->3 decays (slow on the first run)")
     ap.add_argument("--keepoffshellv", action="store_true",
                     help="do not expand X -> Y V* into 3-body decays")
     ap.add_argument("-w", "--workdir", help="CalcHEP work directory (default: per-model cache)")

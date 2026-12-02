@@ -102,6 +102,47 @@ def unzip():
         print ( f"[installer.py] tarball did not contain {Dir}" )
         sys.exit(-1)
 
+# Fix for a bug in CalcHEP 3.9.2 (c_source/dynamicME/kin4.c, pWidthPlus, used for 1->3
+# decays with pWidthPref(name,1)): the masses used to exclude 1->3 processes with a
+# propagator that can be on-shell are never set, since the call filling them is
+# commented out together with a debug printout. Resonant processes are then integrated
+# (double counting the 2-body decays, or diverging for narrow propagators).
+# The patch is applied before compilation; a release without the bug is left untouched.
+KIN4 = os.path.join ( "c_source", "dynamicME", "kin4.c" )
+KIN4_BUG = '//           for(int i=0;i<nout+1;i++) printf("%s ",  ' \
+           'cc->interface->pinf(1,i+1,pmass+i,pdg+i)); printf("\\n");'
+KIN4_FIX = '           for(int i=0;i<nout+1;i++) cc->interface->pinf(1,i+1,pmass+i,pdg+i);' \
+           '  /* SModelS fix: set the masses used by the on-shell filter */'
+
+def kin4Status ( Dir = None ):
+    """ 'patched', 'unpatched' (the bug is present) or 'unknown' (other CalcHEP version) """
+    fname = os.path.join ( Dir or calchepDir(), KIN4 )
+    if not os.path.exists ( fname ):
+        return "unknown"
+    with open ( fname ) as f:
+        txt = f.read()
+    if KIN4_FIX in txt:
+        return "patched"
+    if KIN4_BUG in txt:
+        return "unpatched"
+    return "unknown"
+
+def patchCalcHEP():
+    """ apply the kin4.c fix to the CalcHEP sources. Returns True if the file was changed """
+    status = kin4Status()
+    if status != "unpatched":
+        if status == "unknown":
+            print ( f"[installer.py] {KIN4}: code to be patched not found, "
+                    f"assuming a fixed CalcHEP version." )
+        return False
+    fname = os.path.join ( calchepDir(), KIN4 )
+    with open ( fname ) as f:
+        txt = f.read()
+    with open ( fname, "w" ) as f:
+        f.write ( txt.replace ( KIN4_BUG, KIN4_FIX, 1 ) )
+    print ( f"[installer.py] patched {fname} (on-shell filter for 1->3 decays)" )
+    return True
+
 def builtFor():
     """ the directory the existing build was made for (None if not built) """
     rootDir = os.path.join ( calchepDir(), "include", "rootDir.h" )
@@ -158,12 +199,16 @@ def compileCalcHEP():
 def installCalcHEP():
     """ fetch tarball, unzip it, compile CalcHEP """
     if checkCalcHEP():
-        print ( "[installCalcHEP] found an install that looks ok, will use it" )
+        if patchCalcHEP(): # existing build made before the fix: make rebuilds kin4.o only
+            compileCalcHEP()
+        else:
+            print ( "[installCalcHEP] found an install that looks ok, will use it" )
         rmTarball()
         return
     rmCalcHEPFolder() # incomplete or built elsewhere: start from scratch
     fetch()
     unzip()
+    patchCalcHEP()
     compileCalcHEP()
     rmTarball()
 
@@ -181,6 +226,6 @@ if __name__ == "__main__":
         sys.exit()
     if args.check:
         ok = checkCalcHEP()
-        print ( f"{calchepDir()}: {'ok' if ok else 'not installed'}" )
+        print ( f"{calchepDir()}: {'ok' if ok else 'not installed'} (kin4.c: {kin4Status()})" )
         sys.exit ( 0 if ok else 1 )
     installCalcHEP()

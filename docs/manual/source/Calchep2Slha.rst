@@ -1,4 +1,4 @@
-   smodelsTools.py calchep2slha [-h] -m MODEL [-n MODELNUMBER]                                    [-p PARAMETER] [-P PARAMFILE]                                    [-f SLHAFILE] [--slhamap SLHAMAP]                                    [-o OUTPUT] [-s SQRTS [SQRTS ...]]                                    [--pdf PDF] [--nf NF] [--kappa KAPPA]                                    [--minxsec MINXSEC] [--bsm BSM [BSM ...]]                                    [--exclude EXCLUDE [EXCLUDE ...]]                                    [--nosingle] [--nopair] [--allpairs]                                    [--nodecays] [--keepoffshellv]                                    [-w WORKDIR] [-k] [--noautocompile]                                    [-v VERBOSITY]
+   smodelsTools.py calchep2slha [-h] -m MODEL [-n MODELNUMBER]                                    [-p PARAMETER] [-P PARAMFILE]                                    [-f SLHAFILE] [--slhamap SLHAMAP]                                    [-o OUTPUT] [-s SQRTS [SQRTS ...]]                                    [--pdf PDF] [--nf NF] [--kappa KAPPA]                                    [--minxsec MINXSEC] [--minbr MINBR]                                    [--bsm BSM [BSM ...]]                                    [--exclude EXCLUDE [EXCLUDE ...]]                                    [--nosingle] [--nopair] [--allpairs]                                    [--nodecays] [--3body] [--keepoffshellv]                                    [-w WORKDIR] [-k] [--noautocompile]                                    [-v VERBOSITY]
 
 options:
   -h, --help            show this help message and exit
@@ -22,6 +22,8 @@ options:
   --nf NF               quark flavours in the proton (default: 5)
   --kappa KAPPA         scale factor, muR = muF = kappa*(m1+m2)/2 (default: 1)
   --minxsec MINXSEC     minimum cross section in pb (default: 1e-6)
+  --minbr MINBR         decay channels with BR below this value are not
+                        written (default: 1e-6)
   --bsm BSM    CalcHEP names of the BSM states (default: all non-SM)
   --exclude EXCLUDE
                         BSM states not to be produced
@@ -29,6 +31,8 @@ options:
   --nopair              skip p p -> X Y
   --allpairs            disable the dark-sector filter
   --nodecays            skip DECAY blocks
+  --3body               also compute non-resonant 1->3 decays (slow on the
+                        first run)
   --keepoffshellv       do not expand X -> Y V* into 3-body decays
   -w WORKDIR, --workdir WORKDIR
                         CalcHEP work directory (default: per-model cache)
