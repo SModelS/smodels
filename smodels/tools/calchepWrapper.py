@@ -370,9 +370,12 @@ def readModelVariables(modelDir: str, modelNumber: int = 1) -> list:
     for line in lines[3:]:  # title, 'Variables', column header
         if line.startswith("="):
             break
+        if line.startswith("%"):  # commented-out line in CalcHEP model files
+            continue
         if "|" in line:
             name = line.split("|")[0].strip()
-            if name:
+            # GG is reserved: CalcHEP sets it from the running alpha_s
+            if name and name != "GG":
                 names.append(name)
     return names
 
@@ -454,6 +457,11 @@ def _splitSLHA(text: str):
     return preamble, sections
 
 
+# minimum difflib similarity ratio for matching an SLHA comment name to a model
+# parameter up to case and small differences (e.g. 'ult11' -> 'ULt1x1': 0.91)
+FUZZY_CUTOFF = 0.85
+
+
 def readSLHAParameters(slhaFile: str, varNames: list,
                        slhaMap: Optional[dict] = None) -> dict:
     """
@@ -465,6 +473,8 @@ def readSLHAParameters(slhaFile: str, varNames: list,
       2. explicit map by comment name:  slhaMap["MH0"] = "MHX"
       3. the comment name ('35 80. # MHX') equal to a model parameter
       4. the comment name equal to a model parameter up to case, if unique
+      5. the comment name close to a single model parameter, ignoring case
+         (difflib ratio >= FUZZY_CUTOFF, e.g. 'ult11' -> 'ULt1x1')
     Entries that match no independent parameter are ignored.
 
     :param slhaFile: SLHA file
@@ -486,7 +496,7 @@ def readSLHAParameters(slhaFile: str, varNames: list,
         if target not in varSet:
             raise SModelSError(f"slhaMap: '{target}' is not an independent parameter of the model")
 
-    def guess_calchep_variable(var_name,force=False):
+    def guess_calchep_variable(var_name,fuzzy=False):
         """
         Try to guess the CalcHEP variable name from the SLHA variable name.
         """
@@ -500,27 +510,41 @@ def readSLHAParameters(slhaFile: str, varNames: list,
             if len(new_var) == 1:
                 return new_var[0]
         
-        # If no clear match was found and force=True, force the closest match
-        if force:
-            match = difflib.get_close_matches(var_name, varSet,
-                                               n=1, cutoff=0.0)[0]
-            score = difflib.SequenceMatcher(None, var_name, match).ratio()
-            match_lower = difflib.get_close_matches(var_name.lower(), lower.keys(),
-                                                    n=1, cutoff=0.0)[0]
-            score_lower = difflib.SequenceMatcher(None, var_name.lower(), 
-                                                  match_lower).ratio()
+        # If no exact match was found and fuzzy=True, accept a close match
+        # (case-insensitive, e.g. 'ult11' -> 'ULt1x1'), but only if it is
+        # unambiguous and similar enough. Otherwise the entry is ignored.
+        if fuzzy:
+            best_match = None
+            matches = difflib.get_close_matches(var_name.lower(), lower.keys(),
+                                                n=2, cutoff=FUZZY_CUTOFF)
+            if not matches:
+                return None
+            elif len(matches) == 1:
+                best_match = matches[0]
+            elif len(matches) > 1:
+                matches_scores = [difflib.SequenceMatcher(None, var_name.lower(), m).ratio() for m in matches]
+                if max(matches_scores)/min(matches_scores) < 1.01:  # close enough to be ambiguous
+                    logger.warning(f"SLHA entry '{var_name}' matches several model "
+                                   f"parameters ({', '.join(matches)}): ignored. "
+                                   f"Use slhaMap to set it explicitly.")
+                    return None
+                best_match = matches[matches_scores.index(max(matches_scores))]
 
-            if score_lower < score:
-                best_match = match
-                best_score = score
+
+            
+            if best_match is None:
+                return None
+            
+            if len(lower[best_match]) == 1:
+                best = lower[best_match][0]
+                logger.info(f"SLHA entry '{var_name}' matched to model parameter '{best}'")
+                return best
             else:
-                best_match = lower[match_lower][0]
-                best_score = score_lower
+                logger.warning(f"SLHA entry '{var_name}' matches several model "
+                                f"parameters ({', '.join(lower[best_match])}): ignored. "
+                                f"Use slhaMap to set it explicitly.")
+                return None
 
-            if best_score < 0.6:
-                logger.warning(f"Variable {var_name} matched to {best_match} with low score. Check the mapping!\n")
-
-            return best_match
         return None
 
         
@@ -541,7 +565,7 @@ def readSLHAParameters(slhaFile: str, varNames: list,
             
             if len(tokens) > 2 and _isNumber(tokens[2]):
                 var_name = f"DECAY:{sec['key']}"
-                ch_name = guess_calchep_variable(var_name,force=False)
+                ch_name = guess_calchep_variable(var_name,fuzzy=False)
                 value = float(tokens[2])
                 if ch_name is not None:
                     params[ch_name] = value
@@ -562,11 +586,10 @@ def readSLHAParameters(slhaFile: str, varNames: list,
             value = float(tokens[-1])
             ch_name = guess_calchep_variable(var_name)
             if ch_name is None and var_name_fallback:
-                ch_name = guess_calchep_variable(var_name_fallback,force=True)
-
-            params[ch_name] = value
-        
+                ch_name = guess_calchep_variable(var_name_fallback,fuzzy=True)
             logger.debug(f"{var_name} ({var_name_fallback}) -> {ch_name} = {value}")
+            if ch_name is not None:
+                params[ch_name] = value
    
     if params:
         logger.info(f"read {len(params)} parameters from {slhaFile}")
@@ -594,11 +617,14 @@ def mergeSLHA(inputFile: str, generatedFile: str, outputFile: str,
     warning). The output file may be the input file itself.
     """
     with open(inputFile) as f:
-        inPre, inSecs = _splitSLHA(f.read())
-    # remove the header of a previous calchep2slha merge (input updated in place)
-    if HEADER_BEGIN in inPre and HEADER_END in inPre:
-        i0, i1 = inPre.index(HEADER_BEGIN), inPre.index(HEADER_END)
-        inPre = inPre[:i0] + inPre[i1 + 1:]
+        text = f.read()
+    # remove the header of a previous calchep2slha merge (input updated in place).
+    # This is done on the raw text, since _splitSLHA attaches trailing comments of
+    # the preamble (i.e. the whole header) to the first section.
+    i0, i1 = text.find(HEADER_BEGIN), text.find(HEADER_END)
+    if 0 <= i0 < i1:
+        text = text[:i0] + text[i1 + len(HEADER_END):]
+    inPre, inSecs = _splitSLHA(text)
     with open(generatedFile) as f:
         genPre, genSecs = _splitSLHA(f.read())
 

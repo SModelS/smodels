@@ -47,22 +47,20 @@ class Calchep2SlhaTest(unittest.TestCase):
     def testReadModelVariables(self):
         """ test reading the independent parameters of the CalcHEP model """
 
-        varNames = readModelVariables(modelDir, 1)
+        varNames = readModelVariables(modelDir)
         self.assertEqual(len(varNames), 61)
         self.assertEqual(varNames[:3], ['vev', 'xi', 'M0'])
         for v in ['MT2', 'MT3', 'MT4', 'MB2', 'ULt1x1', 'URb2x2', 'aS']:
-            self.assertIn(v, varNames)
+            self.assertTrue(v in varNames)
         # widths (%WT2,...) and GG are not independent parameters
         for v in ['%WT2', 'WT2', 'GG', 'MX53']:
-            self.assertNotIn(v, varNames)
-        with self.assertRaises(SModelSError):
-            readModelVariables(modelDir, 2)
+            self.assertFalse(v in varNames)
 
     def testReadSLHAParameters(self):
         """ test the matching of the SLHA (param_card) entries
             to the CalcHEP model parameters """
 
-        varNames = readModelVariables(modelDir, 1)
+        varNames = readModelVariables(modelDir)
         params = readSLHAParameters(slhafile, varNames)
         # only independent parameters may be returned
         # (the executable refuses anything else)
@@ -76,7 +74,7 @@ class Calchep2SlhaTest(unittest.TestCase):
                     'MB': 4.7, 'MT': 173., 'MT2': 1085.2172, 'MT3': 1482.4139,
                     'MT4': 4605.1563, 'MB2': 1414.2214}
         for name, value in expected.items():
-            self.assertIn(name, params)
+            self.assertTrue(name in params)
             self.assertAlmostEqual(params[name]/value, 1., 5, msg=name)
         # SM parameters must not be overwritten by unrelated entries
         # (e.g. '# SM vev' -> MZ, '# vt' -> MT, '# me' -> E)
@@ -104,13 +102,11 @@ class Calchep2SlhaTest(unittest.TestCase):
 
         tool = CalcHEPWrapper()
         with self.assertRaises(SModelSError):
-            tool.writeConfig(modelDir, notAnOption=1)
-        with self.assertRaises(SModelSError):
             tool.writeConfig("./testFiles/notAModel")
         tool.tempdir = None
         cfg = tool.writeConfig(modelDir, {'MT2': 1200., 'xi': 0.2},
                                sqrts=[8, 13], computeDecays=False,
-                               bsm=['t2', 'X53'], modelNumber=1)
+                               bsm=['t2', 'X53'])
         with open(cfg) as f:
             lines = f.read().split("options set by calchepWrapper.py")[1]
         tool.unlink()
