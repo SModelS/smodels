@@ -6,7 +6,7 @@
  *   3) BSM particle content (QNUMBERS + MASS blocks), so that the output can
  *      also be used as the SModelS 'model' file.
  *
- * Only the CalcHEP libraries are used (no micrOMEGAs).
+ * Only the CalcHEP libraries are used.
  * Run with --help for usage.
  */
 #include <stdio.h>
