@@ -461,3 +461,24 @@ class Model(object):
             for ptc in pcls.getinstances():
                 ptc._comp = {ptc._id : 0}
         
+
+    def hasDuplicates(self) -> bool:
+        """
+        Check if there are any duplicate particles in the model.
+        Duplicate particles are defined as particles with exactly the same attributes (except for label).
+        The attributes must have been defined by both particles for them to be considered duplicates.
+        """
+
+        from itertools import product
+        for particleA,particleB in product(self.BSMparticles, self.BSMparticles):
+            if isinstance(particleB, MultiParticle) or isinstance(particleA, MultiParticle):
+                continue
+            if particleA is particleB:
+                continue
+            if particleA.isEqualTo(particleB):
+                logger.warning(f"Duplicate particles found in model: {particleA} and {particleB}")
+                return True
+
+        return False
+
+            

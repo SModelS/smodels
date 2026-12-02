@@ -246,6 +246,12 @@ class ModelsTest(unittest.TestCase):
                 self.assertEqual(val,valB)
 
 
+    def testDuplicateParticles(self):
+
+        from database_duplicates import finalStates
+
+        self.assertTrue(finalStates.hasDuplicates())
+
     def removeOutputs(self, f):
         """ remove cruft outputfiles """
         for i in [ f, f.replace(".py",".pyc" ), f.replace(".py",".smodels") ]:

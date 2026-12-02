@@ -956,6 +956,15 @@ class SubDatabase(object):
             from smodels.experiment.defaultFinalStates import finalStates
             self.databaseParticles = finalStates
 
+        # Check for redundant definitions in databaseParticles:
+        if self.databaseParticles is not None:
+            hasDuplicates = self.databaseParticles.hasDuplicates()
+            if hasDuplicates:
+                msg = f"Duplicate particle definitions found in database particles ({self.databaseParticles.label})"
+                logger.error(msg)
+                # raise SModelSError(msg)
+
+
     def _getParticles(self, particlesFile: str = 'databaseParticles.py'):
         """
         Load the particle objects used in the database.
