@@ -1205,10 +1205,10 @@ class PyhfUpperLimitComputer:
             nSigma : int ) -> Optional[float]:
         """Compute the upper limit on mu with fast_cls, if available.
 
-        This uses fast_cls.AsymptoticCLs/SparseHistFactory instead of
-        pyhf's own asymptotic calculator. fast_cls.upper_limit() returns
-        the limit on the POI (mu), not on the fiducial cross section. Its
-        ``level`` argument is alpha (= 1 - CL).
+        This uses fast_cls.upper_limit(), which rescales the signal sample to
+        keep mu in the fitter's nominal range and returns the limit on the POI
+        (mu), not on the fiducial cross section. Its ``level`` argument is
+        alpha (= 1 - CL).
 
         :returns: the upper limit on mu, or None if fast_cls is unavailable
             or fails, so the caller can fall back to the pyhf implementation.
@@ -1221,18 +1221,21 @@ class PyhfUpperLimitComputer:
             ws = self.updateWorkspace(evaluationType=evaluationType)
             spec = ws.spec if hasattr(ws, "spec") else ws
             signalSample = self._fastClsSignalName(spec)
-            k = 1.0
-            if signalSample is not None:
-                # Keep mu in the fitter's nominal range; scale the limit back below.
-                spec, k = fast_cls_mod.rescale_sample(
-                    spec, signalSample, self._fastClsTarget(spec))
-            try:
-                calc = fast_cls_mod.AsymptoticCLs(spec, backend="sparse")
-            except Exception:
-                calc = fast_cls_mod.AsymptoticCLs(spec, backend="pyhf")
-            obs, exp = calc.upper_limit(level=1.0 - self.cl)
-            obs *= k
-            exp = [x * k for x in exp]
+            target = self._fastClsTarget(spec) if signalSample is not None else None
+            for backend in ("sparse", "pyhf"):
+                try:
+                    obs, exp, calc = fast_cls_mod.upper_limit(
+                        spec, backend=backend, signal_sample=signalSample,
+                        target=target, level=1.0 - self.cl)
+                    if backend == "pyhf":
+                        logger.warning(
+                            f"fast_cls sparse backend failed for {self.name}; "
+                            "falling back to fast_cls pyhf backend. "
+                            "THIS IS SLOWER AND SHOULD BE INVESTIGATED.")
+                    break
+                except Exception:
+                    if backend == "pyhf":
+                        raise
             self._last_fast_cls = calc
             if evaluationType == observed and nSigma == 0:
                 ul = obs
