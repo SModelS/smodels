@@ -663,18 +663,7 @@ class StatsComputer:
             # (truncated gaussians do not define a dataType)
             if getattr(subComputer, "dataType", "truncGaussian") in [ "pyhf", "truncGaussian", "analysesComb", "nn" ]:
                 continue
-            subComputer.likelihoodComputer.transform ( evaluationType )
-
-    def restore ( self, evaluationType: NllEvalType ):
-        """ SL only. Restore the data to the original observed values """
-        if evaluationType != observed:
-            return
-        for subComputer in self.subComputers:
-            if subComputer is None:
-                continue
-            if getattr(subComputer, "dataType", "truncGaussian") in [ "pyhf", "truncGaussian", "analysesComb" ]:
-                continue
-            subComputer.model = subComputer.origModel
+            subComputer.transform ( evaluationType )
 
     def getLlhds(self, **kwargs ) -> dict:
         """

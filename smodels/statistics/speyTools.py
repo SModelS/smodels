@@ -47,7 +47,6 @@ class SpeyModelFacade:
         self.speyModel = speyModel
         self.dataType = dataType
         self.name = name
-        self.likelihoodComputer = self
         self.allowNegativeSignals = False
         self.totalXsec = totalXsec
         # official (observed/expected) upper limits on the cross-section,

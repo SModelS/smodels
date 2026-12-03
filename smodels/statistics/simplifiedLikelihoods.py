@@ -345,7 +345,7 @@ class SLUpperLimitComputer:
         if evaluationType == apriori:
             return
         if not evaluationType == aposteriori:
-            logger.error ( f"dont know the evaluationType value {expected}" )
+            logger.error ( f"dont know the evaluationType value {evaluationType}" )
             sys.exit(-1)
         thetahat, _ = self.findThetaHat(0.)
         if type(self.model.backgrounds) in [float, np.float64,
@@ -977,7 +977,7 @@ class SLUpperLimitComputer:
         chi2 = 2 * ( nll_ - minnll)
 
         if not np.isfinite(chi2):
-            logger.error( f"chi2 is not a finite number! {chi2},{llhd},{maxllhd}")
+            logger.error( f"chi2 is not a finite number! {chi2},{nll_},{minnll}")
         # Return the test statistic -2log(H0/H1)
         return chi2    
 
