@@ -23,7 +23,7 @@ class TruncatedGaussians:
     """ likelihood computer based on the truncated Gaussian approximation, see
          arXiv:1202.3415 """
     __slots__ = [ "upperLimitOnMu", "expectedUpperLimitOnMu", "corr",
-                  "sigma_mu", "denominator", "cl", "allowNegativeSignals" ]
+                  "sigma_mu", "denominator", "cl", "allowNegativeSignals", "statsModelName" ]
 
     # the correction we introduced a long time ago was have exclusions
     # in mind only. for discovery mode we need to correct differently
@@ -55,6 +55,7 @@ class TruncatedGaussians:
         self.denominator = np.sqrt(2.0) * self.sigma_mu
         self.allowNegativeSignals = False
         self.cl = cl
+        self.statsModelName = 'truncated gaussian'
 
     def nll( self, mu : Union[float,None],
             allowNegativeSignals : Optional[bool] = True,

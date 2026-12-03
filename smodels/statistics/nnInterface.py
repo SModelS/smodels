@@ -81,14 +81,16 @@ class NNData:
     Holds data for use in the machine learned models
     :ivar nsignals: signal predictions list divided into sublists,
     one for each json file
+    :ivar regionSet: the label for the set of signal regions used by the onnx model.
     """
 
-    def __init__(self, nsignals: dict, dataObject: object):
+    def __init__(self, nsignals: dict, dataObject: object, regionSet : str = ""):
         self.nsignals = nsignals  # fb
         self.dataObject = dataObject
         self.globalInfo = dataObject.globalInfo
         datasets = [ds.getID() for ds in self.dataObject.origdatasets]
         self.origDataSetOrder = datasets
+        self.regionSet = regionSet
         self.getTotalYield()
 
     def getTotalYield ( self ) -> float:
@@ -132,6 +134,10 @@ class NNUpperLimitComputer:
         self.name = f"{data.globalInfo.id}:{onnxfilename}"
         self.allowNegativeSignals = False
         self.dataType = "nn"
+
+        regionSet = getattr(data,"regionSet", "")
+        self.statsModelName = f"{regionSet} (onnx)"
+
         from smodels.base.runtime import onnx_session_options as session_options
         """
         session_options = copy.deepcopy ( onnx_session_options )

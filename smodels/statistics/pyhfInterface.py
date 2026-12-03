@@ -121,18 +121,21 @@ class PyhfData:
     :ivar regions: the SModelS regions
     :ivar globalInfo: None, or link to globalInfo (for debugging)
     :ivar jsonFileName: name of json file (optional)
+    :ivar regionSet: the label for the set of signal regions used by the pyhf model.
     """
 
     def __init__( self, nsignals : Dict, inputJson : dict,
             regions : Optional[list] = None, includeCRs : bool = False,
             signalUncertainty : Optional[float] = None,
-            globalInfo : Optional[object] = None, jsonFileName : Optional[str] = None ):
+            globalInfo : Optional[object] = None, jsonFileName : Optional[str] = None,
+            regionSet : str = "" ):
         self.globalInfo = globalInfo
         self.nsignals = nsignals
         self.getTotalSignalYield()
         self.jsonFileName = jsonFileName
         self.regions = regions
         self.inputJson = inputJson
+        self.regionSet = regionSet
         if regions is None:
             # If no name has been provided for the json file(s)
             # and the channels, use fake ones
@@ -406,6 +409,8 @@ class PyhfUpperLimitComputer:
         self.data = data
         self.lumi = lumi
         self.name = data.jsonFileName
+        regionSet = getattr(data,"regionSet", "")
+        self.statsModelName = f"{regionSet} (pyhf)"
         if type(data.globalInfo) != type(None):
             self.name = f"{data.globalInfo.id}:{data.jsonFileName}"
         self.dataType = "pyhf"

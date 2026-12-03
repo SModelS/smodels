@@ -46,6 +46,7 @@ class AnaCombLikelihoodComputer(object):
         self.name = "anaComb"
         self.dataType = "analysesComb"
         self.allowNegativeSignals = False
+        self.statsModelName = None # we do not define a statistical model name for analysis combination
 
     @roundCache(argname='mu',argpos=1,digits=mu_digits)
     def nll(

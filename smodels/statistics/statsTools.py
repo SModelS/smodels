@@ -16,7 +16,7 @@ from typing import Union, Dict, Optional
 from smodels.statistics.exceptions import SModelSStatisticsError as SModelSError
 from smodels.base.smodelsLogging import logger
 from smodels.base.physicsUnits import fb, UnitLumi, UnitXSec
-from smodels.statistics.simplifiedLikelihoods import SLLikelihoodComputer, SLUpperLimitComputer, SLData
+from smodels.statistics.simplifiedLikelihoods import SLUpperLimitComputer, SLData
 from smodels.statistics.pyhfInterface import PyhfData, PyhfUpperLimitComputer
 from smodels.statistics.nnInterface import NNData, NNUpperLimitComputer
 from smodels.statistics.basicStats import observed, apriori, NllEvalType, exponentiateNLL
@@ -85,9 +85,7 @@ class CompRetriever:
         # Set limits from dataInfo to be used as default (if nSigma = 0)
         data.expectedUpperLimit = getattr(dataset.dataInfo, "expectedUpperLimit", None)
         data.upperLimit = getattr(dataset.dataInfo, "upperLimit", None)
-        likelihoodComputer = SLLikelihoodComputer ( data )
-        computer = SLUpperLimitComputer ( likelihoodComputer )
-        computer.dataType = "1bin"
+        computer = SLUpperLimitComputer ( data )
         computer.allowNegativeSignals = False
         return computer
 
@@ -180,9 +178,7 @@ class CompRetriever:
                      nsignal = nsig,
                      deltas_rel = deltas_rel, lumi=dataset.getLumi(),
                      name = objName )
-        likelihoodComputer = SLLikelihoodComputer ( data )
-        computer = SLUpperLimitComputer ( likelihoodComputer )
-        computer.dataType = "SL"
+        computer = SLUpperLimitComputer ( data )
         computer.allowNegativeSignals = False
         return computer
 
@@ -223,9 +219,9 @@ class CompRetriever:
         # Get dictionary for signal yields using the ONNX labels
         f_signals = {onnx_sr : nsigDict.get(label,0.0) for label,onnx_sr in labelToONNX.items()}
 
-        data = NNData( f_signals, dataset )
+        data = NNData( f_signals, dataset, regionSet )
         upperLimitComputer = NNUpperLimitComputer(data, lumi=dataset.getLumi(),
-                                                  onnxfilename = model_filename )
+                                                  onnxfilename = model_filename)
 
         return upperLimitComputer
 
@@ -282,7 +278,7 @@ class CompRetriever:
         # Loading the jsonFiles, unless we already have them (because we pickled)
         data = PyhfData(nsignals, json, regions,
                         includeCRs, signalUncertainty, globalInfo,
-                        jsonFileName = model_filename )
+                        jsonFileName = model_filename, regionSet = regionSet)
         upperLimitComputer = PyhfUpperLimitComputer( data,
                                                     lumi=dataset.getLumi() )
 
@@ -319,6 +315,8 @@ class SimpleUpperLimitComputer:
         """
         initialise the DataSetPredictions with all relevant information
         """
+
+        self.statsModelName = None # For upper limit results, we do not have a name for the statistical model
         self.datasetPrediction = datasetPrediction
 
         if self.datasetPrediction.dataset.getType() != 'upperLimit':
@@ -402,6 +400,7 @@ class StatsComputer:
         self.subComputers = subComputers
         self.allowNegativeSignals = allowNegativeSignals
         self.xsection = xsection
+        self._statsModelName = None
         for computer in self.subComputers:
             computer.allowNegativeSignals = self.allowNegativeSignals
 
@@ -731,7 +730,7 @@ class StatsComputer:
         """
         ul_min = float("inf")
         most_sensitive_computer = None
-        for i,computer in enumerate ( self.subComputers ):
+        for computer in self.subComputers:
             ul = computer.getUpperLimitOnMu ( evaluationType=apriori )
             if ul is not None and ul < ul_min:
                 ul_min = ul
@@ -820,3 +819,13 @@ class StatsComputer:
             r = (xsec/upperLimit).asNumber()
             return r
 
+    @property
+    def statsModelName(self) -> Union[str,None]:
+        """ name of the most sensitive model """
+
+        if self._statsModelName is None:
+            msm = self.getMostSensitiveModel()
+            if msm is not None:
+                self._statsModelName = getattr(msm, "statsModelName", None)
+        
+        return self._statsModelName

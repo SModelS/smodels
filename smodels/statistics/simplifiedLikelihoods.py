@@ -306,20 +306,33 @@ class SLData:
 
         return mu * self.nsignal
 
-
-class SLLikelihoodComputer:
-    """Computer that evaluates the negative log likelihood (NLL)
-    and related quantities for a simplified likelihood model."""
+class SLUpperLimitComputer:
+    """Computer that derives upper limits on the signal strength
+    multiplier mu using the CLs method for a simplified likelihood model."""
 
     debug_mode = False
 
-    def __init__(self, data: SLData ):
+    def __init__( self, 
+            data : SLData, cl: float = 0.95 ):
+
         """
-        :param data: a Data object.
+        :param data: SLData
+        :param cl: desired quantile for limits
         """
+
         self.origModel = copy.deepcopy ( data )
         self.model = data
-        self.asimovComputer = None
+        self.asimovComputer = None        
+        self.cl = cl
+        self.name = getattr(self.model, "name", None)
+        self.allowNegativeSignals = False
+        if self.model.n == 1:
+            self.dataType = "1bin"
+            self.statsModelName = None # do not use the statsModelName for 1bin data
+        else:
+            self.dataType = "SL"
+            self.statsModelName = 'simplified likelihood'
+
 
     def transform ( self, evaluationType : NllEvalType ):
         """ replace the actual observations with backgrounds,
@@ -344,10 +357,6 @@ class SLLikelihoodComputer:
         else:
             obs = self.model.A + thetahat + self.model.C * thetahat**2 / self.model.B**2
         self.model.observed = obs
-
-    @property
-    def name ( self ) -> str:
-        return self.model.name
 
     def dNLLdMu(self, mu: Union[float, list, np.ndarray], theta_hat: Optional[Union[list, np.ndarray]] = None ) -> float:
         """
@@ -843,7 +852,7 @@ class SLLikelihoodComputer:
         return ret
 
     def nll_min( self, evaluationType : NllEvalType = observed,
-                 allowNegativeSignals : bool = False ) -> Union[dict, None]:
+                 allowNegativeSignals : bool = False) -> Union[dict, None]:
         """ nll_min
         :param allowNegativeSignals: if False, then negative nsigs are
         replaced with 0.
@@ -925,19 +934,19 @@ class SLLikelihoodComputer:
             return ret
         return mu_hat
 
-    def generateAsimovComputer ( self, mu : float = 0. ) -> "SLLikelihoodComputer":
+    def generateAsimovComputer ( self, mu : float = 0. ) -> "SLUpperLimitComputer":
         """ given the current computer with its model,
         generate a model with asimov data for a given mu.
         :param mu: signal strength to create Asimov data for.
 
-        :returns: SLLikelihoodComputer, with theta_hat as data member
+        :returns: SLUpperLimitComputer, with theta_hat as data member
         """
         theta_hat, _ = self.findThetaHat( mu )
         # sigma_mu = self.getSigmaMu(mu_hat, theta_hat0)
 
         # nll0 = computer.likelihood( mu_hat, return_nll=True)
         aModel = self.model.generateAsimovData( theta_hat, mu )
-        newComputer = SLLikelihoodComputer(aModel )
+        newComputer = SLUpperLimitComputer(aModel )
         newComputer.theta_hat = theta_hat
         return newComputer
 
@@ -970,40 +979,10 @@ class SLLikelihoodComputer:
         if not np.isfinite(chi2):
             logger.error( f"chi2 is not a finite number! {chi2},{llhd},{maxllhd}")
         # Return the test statistic -2log(H0/H1)
-        return chi2
-
-class SLUpperLimitComputer:
-    """Computer that derives upper limits on the signal strength
-    multiplier mu using the CLs method for a simplified likelihood model."""
-
-    debug_mode = False
-
-    def __init__( self, 
-            llhdComputer_or_data : SLLikelihoodComputer | SLData,
-            cl: float = 0.95 ):
-
-        """
-        :param llhdComputer_or_data: an SLLikelihoodComputer or SLData
-        :param cl: desired quantile for limits
-        """
-        if type(llhdComputer_or_data) == SLData:
-            data = llhdComputer_or_data
-            llhdComputer_or_data = SLLikelihoodComputer ( data )
-        self.likelihoodComputer = llhdComputer_or_data
-        self.cl = cl
-        self.name = self.likelihoodComputer.model.name
-        self.allowNegativeSignals = False
-        self.dataType = "SL"
-
-    def nll_min(self,**kwargs) -> dict:
-        return self.likelihoodComputer.nll_min ( **kwargs )
-
-    def nll( self, mu : float, evaluationType : NllEvalType,
-             **kwargs) -> float:
-        return self.likelihoodComputer.nll ( mu, evaluationType, **kwargs )
+        return chi2    
 
     def getTotalXSec ( self ) -> float:
-        model = self.likelihoodComputer.model
+        model = self.model
         return sum ( model.nsignal) / model.lumi
 
     def getCLsRootFunc(
@@ -1022,7 +1001,7 @@ class SLUpperLimitComputer:
         For error bands.
         :return: mu_hat, sigma_mu, CLs-alpha
         """
-        model = self.likelihoodComputer.model
+        model = self.model
         if model.zeroSignal():
             """only zeroes in efficiencies? cannot give a limit!"""
             return None, None, None
@@ -1031,7 +1010,7 @@ class SLUpperLimitComputer:
             model = copy.deepcopy(oldmodel)
             model.observed = copy.deepcopy ( model.backgrounds )
             if evaluationType == aposteriori:
-                tempc = SLLikelihoodComputer(oldmodel )
+                tempc = SLUpperLimitComputer(oldmodel )
                 theta_hat_, _ = tempc.findThetaHat(0 )
                 if model.isLinear():
                     model.observed = model.backgrounds + theta_hat_
@@ -1040,7 +1019,7 @@ class SLUpperLimitComputer:
                 #for i, d in enumerate(model.backgrounds):
                 #    d += theta_hat_[i]
                 ### FIXME!
-        computer = SLLikelihoodComputer(model )
+        computer = SLUpperLimitComputer(model )
         mu_hat = computer.findMuHat( allowNegativeSignals=False, 
                                      extended_output=False)
         compA = computer.generateAsimovComputer ( 0. )
@@ -1088,7 +1067,7 @@ class SLUpperLimitComputer:
         # If the upper limits have been provided (e.g. by the dataInfo
         # of a single bin result), use them directly
         if nSigma == 0:
-            data = self.likelihoodComputer.origModel
+            data = self.origModel
             if evaluationType == observed:
                 ul = getattr(data, "upperLimit", None)
             else:
@@ -1136,7 +1115,7 @@ class SLUpperLimitComputer:
         _, _, clsRoot = self.getCLsRootFunc( evaluationType )
         ret = clsRoot(mu, return_type=return_type)
         # its not an uppser limit on mu, its on nsig
-        # print ( f"@@SL0 been asked to compute CLs mu={mu} asimov={self.likelihoodComputer.model.asimov}: {ret}" )
+        # print ( f"@@SL0 been asked to compute CLs mu={mu} asimov={self.model.asimov}: {ret}" )
         return ret
 
 
@@ -1217,7 +1196,7 @@ if __name__ == "__main__":
         nsignal=nsignal,
         name="CMS-NOTE-2017-001 model",
     )
-    ulComp = SLUpperLimitComputer( SLLikelihoodComputer(m), cl=0.95)
+    ulComp = SLUpperLimitComputer( m, cl=0.95)
 
     ul = ulComp.getUpperLimitOnMu( )
     cls = ulComp.CLs( 1. )
