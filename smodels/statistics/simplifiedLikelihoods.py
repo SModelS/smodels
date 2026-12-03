@@ -840,15 +840,20 @@ class SLUpperLimitComputer:
             self.transform ( evaluationType )
         if asimov != None:
             assert abs(asimov)<1e-20, "we currently treat asimov data only with mu=0."
-            if self.asimovComputer == None:
+            if self.asimovComputer is None:
                 self.asimovComputer = self.generateAsimovComputer(asimov)
-            return self.nll(mu, asimov=None)
+            return self.asimovComputer.nll(mu, asimov=None)
         # compute the profiled (not normalized) likelihood of observing
         # nsig signal events
         theta_hat, _ = self.findThetaHat(mu)
         if self.debug_mode:
             self.theta_hat = theta_hat
         ret = self.nllOfTheta( theta_hat )
+
+        # Switch back to original (observed) data if we transformed it
+        if evaluationType != observed:
+            self.model = copy.deepcopy( self.origModel)
+
         return ret
 
     def nll_min( self, evaluationType : NllEvalType = observed,
