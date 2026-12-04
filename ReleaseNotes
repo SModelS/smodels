@@ -2,6 +2,15 @@ Release v3.2.2, xxx
 =======================================================
 
   * Fixed a bug with prefit CLs and upper limit values for NNs
+  * Fixed the Asimov data treatment for simplified likelihoods and analysis
+    combinations, aligning their CLs and upper limits with the NN treatment.
+    Asimov computers are now cached per evaluation type, nll_minA is the
+    Asimov nll at mu=0, and the a posteriori convention uses mu_hat=0 and
+    nll=nllA. Results for simplified-likelihood and analysis-combination
+    CLs and upper limits may change slightly.
+  * Renamed the pmSigma argument to nnSigma in the statistical interfaces.
+    nnSigma explicitly denotes the uncertainty from the NN model only, not
+    any other statistical or systematic uncertainty.
   * Small build fix for resummino adapter if gsl is in non-standard path
   * mu=1e9 added to list of values tried out when bracketing UL
   * Phasing out getLlhds in favor of getNLLs
@@ -13,6 +22,7 @@ Release v3.2.2, xxx
   * Introduce model type "full_pyhf" in statModels
 
 Changes that do not affect the end user:
+  * Updated unit-test reference outputs for the revised Asimov treatment.
   * Introduced convenience theoryprediction.experimentalId method
   * In case a text database is given, and we have an unpickling error,
     try repickling (only affecting running in parallel on clusters
