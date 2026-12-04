@@ -958,9 +958,11 @@ class SubDatabase(object):
 
         # Check for redundant definitions in databaseParticles:
         if self.databaseParticles is not None:
-            hasDuplicates = self.databaseParticles.hasDuplicates()
-            if hasDuplicates:
-                msg = f"Duplicate particle definitions found in database particles ({self.databaseParticles.label})"
+            duplicates = self.databaseParticles.getDuplicates()
+            if duplicates:
+                msg = f"Duplicate particle definitions found in database particles ({self.databaseParticles.label}): "
+                dupStr = [f"{p1} = {p2}" for (p1, p2) in duplicates]
+                msg += ",  ".join(dupStr)
                 logger.error(msg)
                 # raise SModelSError(msg)
 

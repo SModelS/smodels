@@ -250,7 +250,10 @@ class ModelsTest(unittest.TestCase):
 
         from database_duplicates import finalStates
 
-        self.assertTrue(finalStates.hasDuplicates())
+        duplicates_default = [['Lp','C1+'],['Lm', 'C1-'],['N','Nb']]
+        duplicates_default = sorted([sorted(d) for d in duplicates_default])
+        duplicates = sorted([sorted([str(p1), str(p2)]) for (p1, p2) in finalStates.getDuplicates()])
+        self.assertEqual(duplicates, duplicates_default)
 
     def removeOutputs(self, f):
         """ remove cruft outputfiles """

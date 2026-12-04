@@ -12,7 +12,7 @@ from smodels.base.physicsUnits import GeV, TeV
 from smodels.base import lheReader, crossSection
 from smodels.base.particle import Particle, MultiParticle
 from smodels.base.exceptions import SModelSBaseError as SModelSError
-from typing import Any
+from typing import Any,List,Tuple
 
 class Model(object):
     """
@@ -462,23 +462,24 @@ class Model(object):
                 ptc._comp = {ptc._id : 0}
         
 
-    def hasDuplicates(self) -> bool:
+    def getDuplicates(self) -> List[Tuple[Particle, Particle]]:
         """
         Check if there are any duplicate particles in the model.
         Duplicate particles are defined as particles with exactly the same attributes (except for label).
         The attributes must have been defined by both particles for them to be considered duplicates.
         """
 
-        from itertools import product
-        for particleA,particleB in product(self.BSMparticles, self.BSMparticles):
-            if isinstance(particleB, MultiParticle) or isinstance(particleA, MultiParticle):
+        duplicates = []
+        for i,particleA in enumerate(self.BSMparticles):
+            if isinstance(particleA, MultiParticle):
                 continue
-            if particleA is particleB:
-                continue
-            if particleA.isEqualTo(particleB):
-                logger.warning(f"Duplicate particles found in model: {particleA} and {particleB}")
-                return True
+            for particleB in self.BSMparticles[i+1:]:
+                if isinstance(particleB, MultiParticle):
+                    continue
+                if particleA.isEqualTo(particleB):
+                    duplicates.append((particleA, particleB))
 
-        return False
+        return duplicates
+    
 
             
