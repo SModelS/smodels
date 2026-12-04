@@ -124,7 +124,7 @@ class MLModelsTest(unittest.TestCase):
                 self.assertAlmostEqual ( \
                         p.getUpperLimitOnMu( evaluationType = apriori ),
                         my_ul["apriori"], 5 )
-                self.assertAlmostEqual ( p.getUpperLimitOnMu( pmSigma = 1 ),
+                self.assertAlmostEqual ( p.getUpperLimitOnMu( nnSigma = 1 ),
                         my_ul["p1"], 5 )
 
 if __name__ == "__main__":

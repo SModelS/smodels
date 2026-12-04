@@ -349,6 +349,9 @@ class SimpleUpperLimitComputer:
         Get the r value = theory prediction / experimental upper limit
 
         :param evaluationType: one of: observed, apriori, aposteriori
+        :param nnSigma: optional uncertainty of the NN model prediction.
+                        This is exclusively the NN model error, not any
+                        other statistical or systematic error.
         """
         if "expected" in kwargs:
             import warnings
@@ -356,7 +359,7 @@ class SimpleUpperLimitComputer:
             evaluationType = kwargs["expected"]
             kwargs.pop ( "expected" )
         for k,v in kwargs.items():
-            if k not in [ "pmSigma" ]:
+            if k not in [ "nnSigma" ]:
                 logger.error ( f"unknown argument {k} in theoryPrediction.getRValue()" )
         upperLimit = self.getUpperLimit(evaluationType, nSigma = nSigma, **kwargs )
         if upperLimit is None or upperLimit.asNumber(fb) == 0.0:
@@ -750,7 +753,9 @@ class StatsComputer:
         cross section
         :param nSigma: the upper limit for central value (0),
         + 1 sigma, - 1 sigma, etc. For error bands.
-        :param kwargs: e.g. pmSigma
+        :param kwargs: may contain nnSigma, the uncertainty of the NN model
+                       prediction. This is exclusively the NN model error,
+                       not any other statistical or systematic error.
         """
         
         ulmu = self.getUpperLimitOnMu(
@@ -772,7 +777,9 @@ class StatsComputer:
         cross section
         :param nSigma: the upper limit for central value (0),
         + 1 sigma, - 1 sigma, etc. For error bands.
-        :param kwargs: e.g. pmSigma
+        :param kwargs: may contain nnSigma, the uncertainty of the NN model
+                       prediction. This is exclusively the NN model error,
+                       not any other statistical or systematic error.
         """
         msm = self.getMostSensitiveModel()
         if msm is None:
@@ -789,6 +796,9 @@ class StatsComputer:
         Get the r value = theory prediction / experimental upper limit
 
         :param evaluationType: one of: observed, apriori, aposteriori
+        :param nnSigma: optional uncertainty of the NN model prediction.
+                        This is exclusively the NN model error, not any
+                        other statistical or systematic error.
         """
         if "expected" in kwargs:
             import warnings
@@ -796,7 +806,7 @@ class StatsComputer:
             evaluationType = kwargs["expected"]
             kwargs.pop ( "expected" )
         for k,v in kwargs.items():
-            if k not in [ "pmSigma" ]:
+            if k not in [ "nnSigma" ]:
                 logger.error ( f"unknown argument {k} in theoryPrediction.getRValue()" )
         upperLimit = self.getUpperLimit(evaluationType, nSigma = nSigma,
                                         limit_on_xsec = True, **kwargs )

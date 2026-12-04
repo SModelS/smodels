@@ -35,34 +35,39 @@ nnSettings = {
 
 def clsRootFunc( mu : float, return_type: Text, obj : Callable,
         evaluationType : NllEvalType, nll_min : float, nll_minA : float,
-        mu_hat : float, nSigma : int, pmSigma : int,
+        mu_hat : float, nSigma : int, nnSigma : int,
         s_nll_min : Optional[float], s_nll_minA : Optional[float] ) \
         -> Union[float,Tuple]:
     """ the cls root function for the ml models.
+
+    :param nnSigma: 0 for the central value, or +1/-1 to shift the
+                    likelihood by the uncertainty of the NN model.
+                    This is exclusively the error returned by the NN
+                    model, not any other statistical or systematic error.
     """
     # at - infinity this should be .95,
     # at + infinity it should -.05
     # Make sure to always compute the correct llhd value (from
     # theoryPrediction)
     # and not used the cached value (which is constant for mu~=1 an mu~=0)
-    nllA = obj.nll(mu, asimov = 0, pmSigma = 0, evaluationType = evaluationType )
+    nllA = obj.nll(mu, asimov = 0, nnSigma = 0, evaluationType = evaluationType )
     s_nllA, s_nll = None, None
-    if pmSigma != 0:
+    if nnSigma != 0:
         # s_nllA = 0. # abs ( obj.nll( mu, asimov = 0,
-        #       pmSigma = 1 ) - nllA )
-        s_nllA = abs ( obj.nll( mu, asimov = 0, pmSigma = 1,
+        #       nnSigma = 1 ) - nllA )
+        s_nllA = abs ( obj.nll( mu, asimov = 0, nnSigma = 1,
                        evaluationType = evaluationType ) - nllA )
     if evaluationType == aposteriori:
         nll = nllA
-        if pmSigma != 0:
+        if nnSigma != 0:
             s_nll = s_nllA
     else:
         nll = obj.nll ( mu, evaluationType=evaluationType,
-                        asimov = None, pmSigma = 0 )
-        if pmSigma != 0:
+                        asimov = None, nnSigma = 0 )
+        if nnSigma != 0:
             s_nll = abs ( obj.nll ( mu, evaluationType=evaluationType,
-                                    asimov = None, pmSigma = 1 ) - nll )
-    if pmSigma == 0:
+                                    asimov = None, nnSigma = 1 ) - nll )
+    if nnSigma == 0:
         ret = None
         if nll is not None and nllA is not None:
             ret = CLsfromNLL( nllA, nll_minA, nll, nll_min, (mu_hat > mu), \
@@ -74,7 +79,7 @@ def clsRootFunc( mu : float, return_type: Text, obj : Callable,
         ret = CLsWithErrorsfromNLL(nllA, nll_minA, nll, nll_min, \
                    s_nllA, s_nll_minA, s_nll, s_nll_min, (mu_hat > mu), \
                    return_type=return_type, nSigma = nSigma )
-    return ret[0]+pmSigma*ret[1]
+    return ret[0]+nnSigma*ret[1]
 
 class NNData:
     """
@@ -308,21 +313,24 @@ class NNUpperLimitComputer:
     @roundCache(argname='mu',argpos=1,digits=mu_digits)
     def CLs( self, mu : float = 1.0, evaluationType : NllEvalType = observed,
              allowNegativeSignals : bool = False,
-             nSigma : int = 0, pmSigma : int = 0 ) -> float:
+             nSigma : int = 0, nnSigma : int = 0 ) -> float:
         """Compute CLs for a given signal strength mu.
 
         :param mu: signal strength multiplier
         :param evaluationType: one of: observed, apriori, aposteriori
         :param allowNegativeSignals: if True, allow negative signal strengths
         :param nSigma: sigma band for error bands (0 for central value)
-        :param pmSigma: +1 or -1 for +/- sigma variations, 0 for central
+        :param nnSigma: 0 for the central value, or +1/-1 to shift by the
+                        uncertainty of the NN model. This is exclusively
+                        the error returned by the NN model, not any other
+                        statistical or systematic error.
         :returns: CLs value
         """
         mu_hat, sigma_mu, clsRoot, nll_min, nll_minA, \
             s_nll_min, s_nll_minA = self.getCLsRootFunc(
                 evaluationType=evaluationType,
                 allowNegativeSignals=allowNegativeSignals,
-                nSigma = nSigma, pmSigma = pmSigma )
+                nSigma = nSigma, nnSigma = nnSigma )
         # we set these errors to zero, they should be strongly correlated
         # with s_nll and s_nllA
         # s_nll_min, s_nll_minA = 0., 0. ## FIXME
@@ -331,7 +339,7 @@ class NNUpperLimitComputer:
         clsRootArgs = { "mu": mu, "return_type": "CLs",
             "obj": self, "evaluationType" : evaluationType,
             "nll_min": nll_min, "nll_minA": nll_minA, "mu_hat": mu_hat,
-            "nSigma": nSigma, "pmSigma": pmSigma,
+            "nSigma": nSigma, "nnSigma": nnSigma,
             "s_nll_min": s_nll_min, "s_nll_minA": s_nll_minA }
         ret = float ( clsRoot ( **clsRootArgs ) )
         return ret
@@ -339,15 +347,17 @@ class NNUpperLimitComputer:
     @roundCache(argname='mu',argpos=1,digits=mu_digits)
     def nll( self, mu : float = 1.0, evaluationType : NllEvalType = observed,
              asimov : Optional[int] = None,
-             pmSigma : int = 0 ) -> Optional[float]:
+             nnSigma : int = 0 ) -> Optional[float]:
         """
         Returns the value of the likelihood. \
         Inspired by the 'pyhf.infer.mle' module but for non-log likelihood
 
         :param evaluationType: one of: observed, apriori, aposteriori
         :param asimov: if true, compute for asimov data
-        :param pmSigma: usually 0, +1 or -1. get the likelihood
-        plus that number of sigmas
+        :param nnSigma: usually 0, +1 or -1. Get the likelihood plus that
+                        number of NN-model sigmas. This is exclusively the
+                        error returned by the NN model, not any other
+                        statistical or systematic error.
         If None compute for most sensitive analysis.
         """
         assert asimov in [ 0, None ], \
@@ -359,7 +369,7 @@ class NNUpperLimitComputer:
         if abs(mu)<1e-6:
             muLabel = 0
         # evaluationType == observed and \
-        if pmSigma != 0 and "sigma_obs" not in ret:
+        if nnSigma != 0 and "sigma_obs" not in ret:
             ## probably we fell back to pyhf likelihoods,
             # so we return Nones
             return None
@@ -383,8 +393,8 @@ class NNUpperLimitComputer:
                 c_label = f'nll_exp_{muLabel}'
                 s_label = "sigma_exp"
         nll = ret[ c_label ]
-        if pmSigma != 0:
-            nll += pmSigma * ret[ s_label ]
+        if nnSigma != 0:
+            nll += nnSigma * ret[ s_label ]
 
         logger.debug( "Calling likelihood")
         return nll
@@ -456,7 +466,7 @@ class NNUpperLimitComputer:
     @lru_cache
     def getUpperLimitOnMu(self, evaluationType : NllEvalType = observed,
             allowNegativeSignals : bool = False,
-            nSigma : int = 0, pmSigma : int = 0 ) -> float:
+            nSigma : int = 0, nnSigma : int = 0 ) -> float:
         """
         Compute the upper limit on the signal strength modifier with:
         - by default, the combination of the workspaces in self.workspaces
@@ -464,13 +474,17 @@ class NNUpperLimitComputer:
         :param evaluationType: one of: observed, apriori, aposteriori
         :param nSigma: the upper limit for central value (0),
         + 1 sigma, - 1 sigma, etc.  For error bands.
+        :param nnSigma: 0 for the central value, or +1/-1 to shift by the
+                        uncertainty of the NN model. This is exclusively
+                        the error returned by the NN model, not any other
+                        statistical or systematic error.
         :return: the upper limit at 'self.cl' level (0.95 by default)
         """
         mu_hat, sigma_mu, clsRoot, nll_min, nll_minA, \
             s_nll_min, s_nll_minA = self.getCLsRootFunc(
                 evaluationType=evaluationType,
                 allowNegativeSignals=allowNegativeSignals,
-                nSigma = nSigma, pmSigma = pmSigma )
+                nSigma = nSigma, nnSigma = nnSigma )
         # we set these errors to zero, they should be strongly correlated
         # with s_nll and s_nllA
         # s_nll_min, s_nll_minA = 0., 0. ## FIXME
@@ -479,7 +493,7 @@ class NNUpperLimitComputer:
         clsRootArgs = {"return_type": "CLs-alpha", "obj": self,
             "evaluationType" : evaluationType,
             "nll_min": nll_min, "nll_minA": nll_minA, "mu_hat": mu_hat,
-            "nSigma": nSigma, "pmSigma": pmSigma,
+            "nSigma": nSigma, "nnSigma": nnSigma,
             "s_nll_min": s_nll_min, "s_nll_minA": s_nll_minA }
         try:
             a, b = determineBrentBracket(mu_hat, sigma_mu, clsRoot,
@@ -495,7 +509,7 @@ class NNUpperLimitComputer:
 
     def getCLsRootFunc(self, evaluationType: NllEvalType = observed,
             allowNegativeSignals : bool = False,
-            nSigma : int = 0, pmSigma : int = 0 ) -> Tuple[float, float, Callable]:
+            nSigma : int = 0, nnSigma : int = 0 ) -> Tuple[float, float, Callable]:
         """
         Obtain the function "CLs-alpha[0.05]" whose root defines the upper limit,
         plus mu_hat and sigma_mu
@@ -503,6 +517,10 @@ class NNUpperLimitComputer:
         :param evaluationType: one of: observed, apriori, aposteriori
         :param nSigma: the upper limit for central value (0),
         + 1 sigma, - 1 sigma, etc.  For error bands.
+        :param nnSigma: 0 for the central value, or +1/-1 to shift by the
+                        uncertainty of the NN model. This is exclusively
+                        the error returned by the NN model, not any other
+                        statistical or systematic error.
         If None compute for most sensitive analysis.
         """
         # a posteriori expected is needed here
@@ -541,20 +559,20 @@ class NNUpperLimitComputer:
             mu_hat, sigma_mu, nll_min = \
                     ( fmin[x] for x in ["muhat", "sigma_mu", "nll_min"] )
             mu_hat = mu_hat if mu_hat is not None else 0.0
-        if nnSettings["errs_on_min"] and pmSigma != 0:
+        if nnSettings["errs_on_min"] and nnSigma != 0:
             # actually we get better coverage if we dont do this!
             # if we want to compute ULs for nlls +- 1 sigma,
-            # we compute the usual mu_hat, but add pmSigma times sigma
+            # we compute the usual mu_hat, but add nnSigma times sigma
             # to nll_min(A)
             s_nll_minA = abs ( self.nll ( mu_hatA,
                     evaluationType = evaluationType,
-                    pmSigma = 1, asimov = 0 ) - nll_minA )
+                    nnSigma = 1, asimov = 0 ) - nll_minA )
             if evaluationType == aposteriori:
                 s_nll_min = s_nll_minA
             else:
                 s_nll_min = abs ( self.nll ( mu_hat,
                      evaluationType = evaluationType,
-                     pmSigma = 1 ) - nll_min )
+                     nnSigma = 1 ) - nll_min )
 
         #from smodels.base import runtime
         #useTevatron = runtime.experimentalFeature ( "tevatroncls" )

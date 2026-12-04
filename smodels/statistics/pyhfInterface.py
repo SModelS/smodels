@@ -1053,13 +1053,17 @@ class PyhfUpperLimitComputer:
         alpha-CLs: return 0.05 - CLs
         1-CLs: returns 1-CLs value
         CLs: returns CLs value
+        :param nnSigma: only nnSigma=0 is supported by pyhf. It denotes the
+        uncertainty of the NN model prediction, i.e. exclusively the NN
+        model error, not any other statistical or systematic error.
 
         :returns: whatever return_type asks for, possibly nan.
         """
         if reset_data:
             self.__init__(self.data, self.cl, self.lumi)
-        if "pmSigma" in kwargs:
-            assert kwargs["pmSigma"] == 0, f"no CLs with pmSigma {pmSigma} for pyhf"
+        if "nnSigma" in kwargs:
+            assert kwargs["nnSigma"] == 0, \
+                f"no CLs with nnSigma {kwargs['nnSigma']} for pyhf"
         ret = self._CLs ( mu / self.scale, evaluationType, return_type, nSigma )
         return ret
 
@@ -1166,10 +1170,13 @@ class PyhfUpperLimitComputer:
 
         :param evaluationType: if set to apriori: uses expected SM backgrounds
         as signals, else uses 'self.nsignals'
+        :param kwargs: may contain nnSigma, the uncertainty of the NN model
+        prediction. It is ignored by the pyhf computer; this is exclusively
+        the NN model error, not any other statistical or systematic error.
         :return: the upper limit at 'self.cl' level (0.95 by default)
         """
-        if "pmSigma" in kwargs: #  and kwargs["pmSigma"] == 0:
-            kwargs.pop ( "pmSigma" )
+        if "nnSigma" in kwargs: #  and kwargs["nnSigma"] == 0:
+            kwargs.pop ( "nnSigma" )
         if len ( kwargs ) > 0:
             logger.warning ( f"pyhf computer will ignore {kwargs}" )
         return self._getUpperLimitOnMu ( evaluationType, nSigma )

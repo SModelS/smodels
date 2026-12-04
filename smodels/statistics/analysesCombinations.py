@@ -284,7 +284,7 @@ class AnaCombLikelihoodComputer(object):
     @roundCache(argname='mu',argpos=1,digits=mu_digits)
     def CLs( self, mu : float = 1., evaluationType : NllEvalType=observed,
              return_type: Text = "CLs", nSigma : int = 0,
-             pmSigma : int = 0 ) -> float:
+             nnSigma : int = 0 ) -> float:
         """
         Compute the exclusion confidence level of the model
 
@@ -295,8 +295,12 @@ class AnaCombLikelihoodComputer(object):
                         alpha-CLs: returns 0.05 - CLs \
                         1-CLs: returns 1-CLs value \
                         CLs: returns CLs value
+        :param nnSigma: uncertainty of the NN model prediction. This is
+                        exclusively the NN model error, not any other
+                        statistical or systematic error. The combiner does
+                        not support it, so it must be zero.
         """
-        assert pmSigma == 0, f"pmSigma {pmSigma} not supported by combiner"
+        assert nnSigma == 0, f"nnSigma {nnSigma} not supported by combiner"
         assert return_type in ["CLs-alpha", "alpha-CLs", "1-CLs", "CLs"], \
             f"Unknown return type: {return_type}."
         _, _, clsRoot = self.getCLsRootFunc(evaluationType=evaluationType,

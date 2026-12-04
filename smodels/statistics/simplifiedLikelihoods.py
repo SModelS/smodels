@@ -1087,6 +1087,10 @@ class SLUpperLimitComputer:
         :param nSigma: the upper limit for central value (0),
         + 1 sigma, - 1 sigma, etc.
         For error bands.
+        :param kwargs: may contain nnSigma, the uncertainty of the NN model
+        prediction. It is ignored by the simplified-likelihood computer;
+        this is exclusively the NN model error, not any other statistical
+        or systematic error.
         :returns: upper limit on the signal strength multiplier mu
         """
 
@@ -1104,8 +1108,8 @@ class SLUpperLimitComputer:
                     return None
                 return float((ul/xsec).asNumber())
 
-        if "pmSigma" in kwargs: #  and kwargs["pmSigma"] == 0:
-            kwargs.pop ( "pmSigma" )
+        if "nnSigma" in kwargs: #  and kwargs["nnSigma"] == 0:
+            kwargs.pop ( "nnSigma" )
         if len ( kwargs ) > 0:
             logger.warning ( f"SL computer will ignore {kwargs}" )
         mu_hat, sigma_mu, clsRoot = self.getCLsRootFunc(
