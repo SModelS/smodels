@@ -21,7 +21,7 @@ from scipy.special import logsumexp
 from smodels.statistics.exceptions import SModelSStatisticsError as SModelSError
 from typing import Text, Tuple, Callable, Union, Dict, Optional
 from smodels.tools.caching import roundCache, lru_cache
-from smodels.statistics.basicStats import observed, NllEvalType
+from smodels.statistics.basicStats import observed, aposteriori, NllEvalType
 from smodels.tools.caching import mu_digits
 
 class AnaCombLikelihoodComputer(object):
@@ -246,17 +246,21 @@ class AnaCombLikelihoodComputer(object):
         fmh = self.nll_min( evaluationType=evaluationType,
                          allowNegativeSignals=allowNegativeSignals )
         mu_hat, sigma_mu = fmh["muhat"], fmh["sigma_mu"]
-        mu_hat = mu_hat if mu_hat is not None else 0.0
-        nll0 = self.nll(mu_hat, evaluationType=evaluationType,
-                        asimov=None )
-        # a posteriori evaluationType is needed here
-        # mu_hat is mu_hat for signal_rel
-        fmh = self.nll_min(evaluationType=evaluationType,
-                        allowNegativeSignals=allowNegativeSignals,
-                        asimov = 0. )
-        nll0A = fmh["nll_min"]
+        ## as in the NN interface, the Asimov data are generated for mu=0,
+        ## so nll_minA is simply the Asimov nll at mu=0
+        nll0A = self.nll( mu=0., evaluationType=evaluationType, asimov=0. )
 
-        # logger.error ( f"COMB nll0A {nll0A:.3f} mu_hatA {mu_hatA:.3f}" )
+        if evaluationType == aposteriori:
+            ## as in the NN interface, use the Asimov nll also for the data,
+            ## i.e. qmu is identically zero
+            mu_hat = 0.
+            nll0 = nll0A
+        else:
+            mu_hat = mu_hat if mu_hat is not None else 0.0
+            nll0 = self.nll(mu_hat, evaluationType=evaluationType,
+                            asimov=None )
+
+        # logger.error ( f"COMB nll0A {nll0A:.3f}" )
         # return 1.
 
         def clsRoot(mu: float, return_type: Text = "CLs-alpha") -> float:
@@ -264,10 +268,10 @@ class AnaCombLikelihoodComputer(object):
             # at + infinity it should -.05
             # Make sure to always compute the correct llhd value (from theoryPrediction)
             # and not used the cached value (which is constant for mu~=1 an mu~=0)
-            nll = self.nll (mu,
-                    evaluationType=evaluationType, asimov = None)
             nllA = self.nll ( mu, evaluationType=evaluationType,
                               asimov = 0. )
+            nll = nllA if evaluationType == aposteriori else \
+                  self.nll (mu, evaluationType=evaluationType, asimov = None)
 
             if nll is None or nllA is None:
                 return None

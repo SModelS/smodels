@@ -322,7 +322,7 @@ class SLUpperLimitComputer:
 
         self.origModel = copy.deepcopy ( data )
         self.model = data
-        self.asimovComputer = None        
+        self.asimovComputers = {}
         self.cl = cl
         self.name = getattr(self.model, "name", None)
         self.allowNegativeSignals = False
@@ -840,9 +840,22 @@ class SLUpperLimitComputer:
             self.transform ( evaluationType )
         if asimov != None:
             assert abs(asimov)<1e-20, "we currently treat asimov data only with mu=0."
-            if self.asimovComputer is None:
-                self.asimovComputer = self.generateAsimovComputer(asimov)
-            return self.asimovComputer.nll(mu, asimov=None)
+            ## the asimov data depends on the evaluationType, because
+            ## theta_hat is profiled on the (possibly transformed) data.
+            ## keep one computer per evaluationType, so that observed and
+            ## expected nlls do not share a stale asimov model.
+            if evaluationType not in self.asimovComputers:
+                self.asimovComputers[evaluationType] = \
+                        self.generateAsimovComputer(asimov)
+            try:
+                ## the asimov dataset is the observed data of this computer,
+                ## so do not transform it back to backgrounds
+                ret2 = self.asimovComputers[evaluationType].nll(
+                    mu, evaluationType=observed, asimov=None )
+                return ret2
+            finally:
+                if evaluationType != observed:
+                    self.model = copy.deepcopy( self.origModel )
         # compute the profiled (not normalized) likelihood of observing
         # nsig signal events
         theta_hat, _ = self.findThetaHat(mu)
@@ -1025,16 +1038,24 @@ class SLUpperLimitComputer:
                 #    d += theta_hat_[i]
                 ### FIXME!
         computer = SLUpperLimitComputer(model )
-        mu_hat = computer.findMuHat( allowNegativeSignals=False, 
-                                     extended_output=False)
         compA = computer.generateAsimovComputer ( 0. )
-        sigma_mu = computer.getSigmaMu(mu_hat, compA.theta_hat)
-        nll0 = computer.nll( mu_hat )
+        ## as in the NN interface, the Asimov data are generated for mu=0,
+        ## so nll_minA is simply the Asimov nll at mu=0
+        nll0A = compA.nll( mu=0. )
 
-
-        mu_hatA = compA.findMuHat()
-
-        nll0A = compA.nll( mu=mu_hatA )
+        if evaluationType == aposteriori:
+            ## as in the NN interface, use the Asimov nll also for the data,
+            ## i.e. qmu is identically zero
+            mu_hat = 0.
+            nll0 = nll0A
+        else:
+            mu_hat = computer.findMuHat( allowNegativeSignals=False,
+                                         extended_output=False)
+            nll0 = computer.nll( mu_hat )
+        ## obtain sigma_mu from the data fit, like the NN and the
+        ## analysis combination implementations do (not from the Asimov fit)
+        theta_hat, _ = computer.findThetaHat( mu_hat )
+        sigma_mu = computer.getSigmaMu(mu_hat, theta_hat)
         # return 1.
 
         def clsRoot(mu: float, return_type: Text = "CLs-alpha") -> float:
@@ -1047,8 +1068,8 @@ class SLUpperLimitComputer:
                         1-CLs: returns 1-CLs value
                         CLs: returns CLs value
             """
-            nll = computer.nll(mu )
             nllA = compA.nll(mu )
+            nll = nllA if evaluationType == aposteriori else computer.nll(mu )
             return CLsfromNLL(nllA, nll0A, nll, nll0, (mu_hat>mu),
                     return_type=return_type, nSigma = nSigma )
 
