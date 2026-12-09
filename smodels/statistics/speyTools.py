@@ -217,6 +217,7 @@ class SpeyRetriever:
                             analysis = dataset.globalInfo.id,
             )
             facade = SpeyModelFacade ( speyModel, "SL", covname, xsec )
+            facade.regionSet = regionSet
             return facade
         # SLv2
         try:
@@ -240,6 +241,7 @@ class SpeyRetriever:
             f.write ( f"lumi={lumi}\n" )
             f.close()
         facade = SpeyModelFacade ( speyModel, "SL", covname, xsec )
+        facade.regionSet = regionSet
         return facade
 
     @classmethod
@@ -277,6 +279,7 @@ class SpeyRetriever:
         facade = SpeyModelFacade ( speyModel, "1bin", name, xsec )
         facade.upperLimit = getattr(dataset.dataInfo, "upperLimit", None)
         facade.expectedUpperLimit = getattr(dataset.dataInfo, "expectedUpperLimit", None)
+        facade.regionSet = regionSet
         return facade
 
     @classmethod
@@ -336,6 +339,7 @@ class SpeyRetriever:
         # facade = SpeyModelFacade ( speyModel, "nn",
         #                             model_filename, xsec )
         # # os.unlink ( tempf )
+        # facade.regionSet = regionSet
         # return facade
 
     @classmethod
@@ -366,6 +370,7 @@ class SpeyRetriever:
         xsec = sum (list(nsigDict.values())) / dataset.globalInfo.lumi
         mname = data.jsonFile# s[i]
         facade = SpeyModelFacade ( speyModel, "pyhf", mname, xsec )
+        facade.regionSet = regionSet
         return facade
 
     @classmethod

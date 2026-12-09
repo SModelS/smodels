@@ -100,7 +100,7 @@ class CompRetriever:
         :returns: a TruncatedGaussians sub computer, or None if it cannot be built
         """
 
-        self.regionSet = regionSet
+
         # marked as experimental feature
         dataset = datasetPrediction.dataset
         avgSMS = datasetPrediction.averageSMS
@@ -121,6 +121,7 @@ class CompRetriever:
                     "expectedUpperLimitOnMu": float((eul/xsec).asNumber()),
                     "corr": corr }
         computer = TruncatedGaussians ( **kwargs )
+        computer.regionSet = regionSet
         return computer
 
     @classmethod
@@ -826,14 +827,21 @@ class StatsComputer:
         Returns the list of DataSetPrediction objects contributing to the most sensitive model.
         If regionSets is not defined, return all predictions.
         """
+
+        # For a single prediction, it is the most sensitive one by default
+        if len(self.datasetPredictions) <= 1:
+            return self.datasetPredictions
+        
         msm = self.getMostSensitiveModel()
+        if msm is None:
+            return self.datasetPredictions
         regionSet = msm.regionSet
         allowedSets = getattr(self.dataset.globalInfo, "regionSets", None)
         if allowedSets is None:
             return self.datasetPredictions
         elif regionSet not in allowedSets:
-            logger.error(f"regionSet {regionSet} not found in regionSets for dataset {self.dataset.globalInfo.id}")
-            raise SModelSError(f"regionSet {regionSet} not found in regionSets for dataset {self.dataset.globalInfo.id}")
+            logger.error(f"regionSet {regionSet} not found in regionSets: {allowedSets} for dataset {self.dataset}")
+            raise SModelSError(f"regionSet {regionSet} not found in regionSets: {allowedSets} for dataset {self.dataset}")
 
         srList = self.dataset.globalInfo.regionSets[regionSet]
         mostSensitivePredictions = [dp for dp in self.datasetPredictions if dp.dataset.getID() in srList]
