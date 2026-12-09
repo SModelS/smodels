@@ -409,8 +409,8 @@ class PyhfUpperLimitComputer:
         self.data = data
         self.lumi = lumi
         self.name = data.jsonFileName
-        regionSet = getattr(data,"regionSet", "")
-        self.statsModelName = f"{regionSet} (pyhf)"
+        self.regionSet = getattr(data,"regionSet", "")
+        self.statsModelName = f"{self.regionSet} (pyhf)"
         if type(data.globalInfo) != type(None):
             self.name = f"{data.globalInfo.id}:{data.jsonFileName}"
         self.dataType = "pyhf"
