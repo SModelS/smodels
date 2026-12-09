@@ -61,7 +61,8 @@ class SLData:
         name : Union[list,str] = "model",
         deltas_rel : float = 0.2,
         lumi: Optional[float] = None,
-        asimov : Union[None,float] = None
+        asimov : Union[None,float] = None,
+        regionSet : Union[None,str] = None
     ):
         """
         :param observed: number of observed events per dataset
@@ -75,6 +76,8 @@ class SLData:
         :param lumi: luminosity of dataset in 1/fb, or None
         :param asimov: None if not asimov data, else signal strength of asimov data
         """
+
+        self.regionSet = regionSet
         self.observed = self.convert(observed)  # Make sure observed number of events are integers
         ## self.observed = np.around(self.convert(observed)) #Make sure observed number of events are integers
         self.backgrounds = self.convert(backgrounds)
@@ -313,7 +316,7 @@ class SLUpperLimitComputer:
     debug_mode = False
 
     def __init__( self, 
-            data : SLData, cl: float = 0.95 ):
+            data : SLData, cl: float = 0.95):
 
         """
         :param data: SLData
@@ -326,6 +329,7 @@ class SLUpperLimitComputer:
         self.cl = cl
         self.name = getattr(self.model, "name", None)
         self.allowNegativeSignals = False
+        self.regionSet = getattr(data,'regionSet',"")
         if self.model.n == 1:
             self.dataType = "1bin"
             self.statsModelName = None # do not use the statsModelName for 1bin data

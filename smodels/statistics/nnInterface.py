@@ -139,6 +139,7 @@ class NNUpperLimitComputer:
         self.name = f"{data.globalInfo.id}:{onnxfilename}"
         self.allowNegativeSignals = False
         self.dataType = "nn"
+        self.regionSet = getattr(data,"regionSet","")
 
         regionSet = getattr(data,"regionSet", "")
         self.statsModelName = f"{regionSet} (onnx)"

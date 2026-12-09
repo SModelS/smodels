@@ -133,8 +133,8 @@ class TheoryPrediction(object):
         self._statsModels = None
         self._xsection = None
         self._conditions = None
-        self.smsList = []
-        self.txnames = set([])
+        self.all_sms = []
+        self.all_txnames = set([])
         self.avgSMS = None
 
         # Define dummy temporary methods which always return None.
@@ -153,8 +153,8 @@ class TheoryPrediction(object):
 
             avgSMSlist = []
             for dp in self.datasetPredictions:
-                self.txnames.update(dp.txnames)
-                self.smsList += dp.smsList
+                self.all_txnames.update(dp.txnames)
+                self.all_sms += dp.smsList
                 avgSMSlist.append(dp.averageSMS)
             uniqueSMS = all(
                 avgSMSlist[0] == avgSMS for avgSMS in avgSMSlist[1:]
@@ -275,6 +275,37 @@ class TheoryPrediction(object):
         if getattr(self, "_conditions", None) is None:
             self.computeConditions()
         return self._conditions
+
+    @property
+    def smsList(self) -> List[TheorySMS]:
+        """
+        Get the list of SMS contributing to the theory prediction.
+        For upper limit and efficiency map results (without combination) it is the list of 
+        all the SMS in the dataset predictions.
+        For efficiency map results with combination, returns the list used by the
+        combination.
+        """
+
+        if self.statsComputer is None:
+            return []
+
+        else:
+            return self.statsComputer.getSMS()
+
+    @property
+    def txnames(self) -> list:
+        """
+        Get the list of the TxNames contributing to the theory prediction.
+        For upper limit and efficiency map results (without combination) it a single Txname.
+        For efficiency map results with combination, returns the list used by the
+        combination.
+        """
+
+        if self.statsComputer is None:
+            return []
+
+        else:
+            return self.statsComputer.getTxnames()
 
     def computeXSection(self) -> UnitXSec:
         """
