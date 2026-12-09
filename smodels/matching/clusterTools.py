@@ -297,6 +297,11 @@ def clusterSMS(smsList: list[TheorySMS], maxDist: float, dataset: Union[DataSet,
         # Skip the SMS if it is related to any another SMS in the list
         if any(sms.isRelatedTo(smsB) for smsB in smsUnique):
             continue
+        # Skip SMS if it is equal to any other SMS in the list (same smsID)
+        # (e.g. it is a duplicate with a different node ordering)
+        if any(sms.smsID == smsB.smsID for smsB in smsUnique 
+               if (smsB.smsID is not None) and (sms.smsID is not None)):
+            continue
         smsUnique.append(sms)
 
     # Get txname list only with the txnames from unique SMS used for clustering
