@@ -23,7 +23,7 @@ class TruncatedGaussians:
     """ likelihood computer based on the truncated Gaussian approximation, see
          arXiv:1202.3415 """
     __slots__ = [ "upperLimitOnMu", "expectedUpperLimitOnMu", "corr",
-                  "sigma_mu", "denominator", "cl", "allowNegativeSignals", "statsModelName" ]
+                  "sigma_mu", "denominator", "cl", "allowNegativeSignals", "statsModelName", "regionSet" ]
 
     # the correction we introduced a long time ago was have exclusions
     # in mind only. for discovery mode we need to correct differently
