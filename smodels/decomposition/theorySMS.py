@@ -37,7 +37,7 @@ class TheorySMS(GenericSMS):
         # List of SMS topologies which could have generated self (such as during compression)
         self._ancestors: List["TheorySMS"] = [self]
         self._allAncestors: Optional[List["TheorySMS"]] = None  # Cache for all ancestors of self (including self)
-        self.smsID: int = 0  # SMS identifier
+        self.smsID: Union[int,None] = None  # SMS identifier
         # Type of analyses which have SMS matching self:
         self.coveredBy: set = set()
         # Type of analyses which have SMS matching self and for
