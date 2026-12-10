@@ -187,7 +187,7 @@ class TxName(object):
         cName = smsList[0].canonName
         for sms in smsList[1:]:
             if sms.canonName != cName:
-                msgError = f"Txname {self} referes to SMS with distinct topologies."
+                msgError = f"Txname {self} refers to SMSes with distinct topologies."
                 logger.error(msgError)
                 raise SModelSError(msgError)
 
