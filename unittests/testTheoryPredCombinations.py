@@ -67,7 +67,8 @@ class CombinedTheoryPredsTest(unittest.TestCase):
         self.assertAlmostEqual(ulmu_exp, 2.1431580557869347, 3)
 
     def testByHandComputed ( self ):
-        """ a unit test where in the comments I show the manual computations, step by step, for comparison """
+        """ a unit test where in the comments I show the manual computations, 
+        step by step, for comparison """
 	      # see http://smodels.github.io/test/testTheoryPredCombinations.png
         dTypes = ["efficiencyMap"]
         anaids = [ "CMS-SUS-16-050-agg", "ATLAS-CONF-2013-037" ]
@@ -281,7 +282,7 @@ class _DummyCombiner(AnaCombLikelihoodComputer):
 
 class NLLNormalizationTest(unittest.TestCase):
 
-    def testGetNLLsAndGetLlhdsNormalization(self):
+    def testNormalization(self):
         muvals = np.linspace(0., 3., 10)
         combined = lambda mu: .5 * (mu - 1.)**2
         analysis = lambda mu: .25 * mu**2 + .1
@@ -311,7 +312,7 @@ class NLLNormalizationTest(unittest.TestCase):
         np.testing.assert_allclose(unnormalized['combined'],
                 np.exp(-raw['combined']))
 
-    def testNormalizationWithLargeNLLs(self):
+    def testWithLargeNLLs(self):
         """A plain log(sum(exp(-nll))) would underflow for these nlls."""
         muvals = np.linspace(0., 3., 10)
         offset = 1000.
