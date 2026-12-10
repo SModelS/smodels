@@ -13,7 +13,7 @@ import sys
 sys.path.insert(0, "../")
 import unittest
 from smodels.statistics.simplifiedLikelihoods import SLData, \
-         SLUpperLimitComputer, SLLikelihoodComputer
+         SLUpperLimitComputer
 from smodels.base.physicsUnits import fb
 from numpy import sqrt
 import numpy as np
@@ -94,7 +94,7 @@ class SLTest(unittest.TestCase):
 
         """ take first n SRs of model-90 """
         m = self.createModel ( 3 )
-        lComp = SLLikelihoodComputer ( m )
+        lComp = SLUpperLimitComputer ( m )
         ulComp = SLUpperLimitComputer( m, cl=.95 )
         ulProf = ulComp.getUpperLimitOnMu(  )
         self.assertAlmostEqual( ulProf / 2163.1435825822646, 1.0, 3 )
@@ -121,7 +121,7 @@ class SLTest(unittest.TestCase):
         """ take first SR of model-90 """
         m = self.createModel ( 1 )
         m.nsignal[0]=1.
-        lComp = SLLikelihoodComputer( m )
+        lComp = SLUpperLimitComputer( m )
         ret = lComp.lmax ( )
         lmax = ret["lmax"]
         muhat = ret["muhat"]
@@ -156,7 +156,7 @@ class SLTest(unittest.TestCase):
         m = self.createModel(40)
         import time
 
-        ulComp = SLUpperLimitComputer( SLLikelihoodComputer(m), cl=.95 )
+        ulComp = SLUpperLimitComputer( m, cl=.95 )
         ulProf = ulComp.getUpperLimitOnMu ( )
         self.assertAlmostEqual( ulProf / 61.03436726595563, 1.0, 2 )
 
@@ -176,7 +176,7 @@ class SLTest(unittest.TestCase):
                   third_moment = [ 0. ] * 2,
                   nsignal= signal,
                   name="trivial model",deltas_rel=0., lumi = 100./fb )
-        lComp = SLLikelihoodComputer( m )
+        lComp = SLUpperLimitComputer( m )
         theta_hat = lComp.findThetaHat( 1. )
         pprint ( "theta_hat", theta_hat )
         ret = lComp.nll_min()
@@ -197,7 +197,7 @@ class SLTest(unittest.TestCase):
         self.assertAlmostEqual ( muhat, 1., 5 )
         self.assertAlmostEqual ( sigma_mu, 0.655333438756686, 5 )
         # self.assertAlmostEqual ( lComp.sigma_mu, 0.6123724356957945 )
-        self.assertAlmostEqual ( ulProf, 2.441164052041879, 5 )
+        self.assertAlmostEqual ( ulProf, 2.4533535892985388, 5 )
         # self.assertAlmostEqual ( ulProf, 2.537934980801342, 5 )
 
 

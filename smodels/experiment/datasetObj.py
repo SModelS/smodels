@@ -485,6 +485,16 @@ class CombinedDataSet(object):
         self.sortDataSets()
         self.findType()
 
+        if not expResult.hasStatsModel():
+            raise SModelSError("CombinedDataSet requires a statsModel to be defined in the ExptResult object.")
+        else:
+            statsModels = expResult.globalInfo.statModels
+        if not statsModels:
+            raise SModelSError("CombinedDataSet requires a non-empty statsModel to be defined in the ExptResult object.")
+        
+        self.statsModels = statsModels
+
+
     def isCombinableWith ( self, other ) -> bool:
         """
         Function that reports if two datasets are mutually uncorrelated = combinable.
@@ -514,7 +524,8 @@ class CombinedDataSet(object):
                     types.add ( "simplified" )
                 elif model_type in [ "full_pyhf", "pyhf" ]:
                     types.add ( "pyhf" )
-            return "+".join ( types )
+            self.type = "+".join ( types )
+        return self.type
 
     def __str__(self) -> str:
         ret = f"Combined Dataset ({len(self._datasets)} datasets)"

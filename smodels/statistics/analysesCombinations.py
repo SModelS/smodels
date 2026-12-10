@@ -21,8 +21,8 @@ from scipy.special import logsumexp
 from smodels.statistics.exceptions import SModelSStatisticsError as SModelSError
 from typing import Text, Tuple, Callable, Union, Dict, Optional
 from smodels.tools.caching import roundCache, lru_cache
-from smodels.statistics.basicStats import observed, NllEvalType
-from smodels.matching.theoryPrediction import mu_digits
+from smodels.statistics.basicStats import observed, aposteriori, NllEvalType
+from smodels.tools.caching import mu_digits
 
 class AnaCombLikelihoodComputer(object):
     """Computer that combines likelihoods from multiple theory predictions
@@ -46,6 +46,7 @@ class AnaCombLikelihoodComputer(object):
         self.name = "anaComb"
         self.dataType = "analysesComb"
         self.allowNegativeSignals = False
+        self.statsModelName = None # we do not define a statistical model name for analysis combination
 
     @roundCache(argname='mu',argpos=1,digits=mu_digits)
     def nll(
@@ -245,17 +246,21 @@ class AnaCombLikelihoodComputer(object):
         fmh = self.nll_min( evaluationType=evaluationType,
                          allowNegativeSignals=allowNegativeSignals )
         mu_hat, sigma_mu = fmh["muhat"], fmh["sigma_mu"]
-        mu_hat = mu_hat if mu_hat is not None else 0.0
-        nll0 = self.nll(mu_hat, evaluationType=evaluationType,
-                        asimov=None )
-        # a posteriori evaluationType is needed here
-        # mu_hat is mu_hat for signal_rel
-        fmh = self.nll_min(evaluationType=evaluationType,
-                        allowNegativeSignals=allowNegativeSignals,
-                        asimov = 0. )
-        nll0A = fmh["nll_min"]
+        ## as in the NN interface, the Asimov data are generated for mu=0,
+        ## so nll_minA is simply the Asimov nll at mu=0
+        nll0A = self.nll( mu=0., evaluationType=evaluationType, asimov=0. )
 
-        # logger.error ( f"COMB nll0A {nll0A:.3f} mu_hatA {mu_hatA:.3f}" )
+        if evaluationType == aposteriori:
+            ## as in the NN interface, use the Asimov nll also for the data,
+            ## i.e. qmu is identically zero
+            mu_hat = 0.
+            nll0 = nll0A
+        else:
+            mu_hat = mu_hat if mu_hat is not None else 0.0
+            nll0 = self.nll(mu_hat, evaluationType=evaluationType,
+                            asimov=None )
+
+        # logger.error ( f"COMB nll0A {nll0A:.3f}" )
         # return 1.
 
         def clsRoot(mu: float, return_type: Text = "CLs-alpha") -> float:
@@ -263,10 +268,10 @@ class AnaCombLikelihoodComputer(object):
             # at + infinity it should -.05
             # Make sure to always compute the correct llhd value (from theoryPrediction)
             # and not used the cached value (which is constant for mu~=1 an mu~=0)
-            nll = self.nll (mu,
-                    evaluationType=evaluationType, asimov = None)
             nllA = self.nll ( mu, evaluationType=evaluationType,
                               asimov = 0. )
+            nll = nllA if evaluationType == aposteriori else \
+                  self.nll (mu, evaluationType=evaluationType, asimov = None)
 
             if nll is None or nllA is None:
                 return None
@@ -279,7 +284,7 @@ class AnaCombLikelihoodComputer(object):
     @roundCache(argname='mu',argpos=1,digits=mu_digits)
     def CLs( self, mu : float = 1., evaluationType : NllEvalType=observed,
              return_type: Text = "CLs", nSigma : int = 0,
-             pmSigma : int = 0 ) -> float:
+             nnSigma : int = 0 ) -> float:
         """
         Compute the exclusion confidence level of the model
 
@@ -290,8 +295,12 @@ class AnaCombLikelihoodComputer(object):
                         alpha-CLs: returns 0.05 - CLs \
                         1-CLs: returns 1-CLs value \
                         CLs: returns CLs value
+        :param nnSigma: uncertainty of the NN model prediction. This is
+                        exclusively the NN model error, not any other
+                        statistical or systematic error. The combiner does
+                        not support it, so it must be zero.
         """
-        assert pmSigma == 0, f"pmSigma {pmSigma} not supported by combiner"
+        assert nnSigma == 0, f"nnSigma {nnSigma} not supported by combiner"
         assert return_type in ["CLs-alpha", "alpha-CLs", "1-CLs", "CLs"], \
             f"Unknown return type: {return_type}."
         _, _, clsRoot = self.getCLsRootFunc(evaluationType=evaluationType,

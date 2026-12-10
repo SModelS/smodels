@@ -10,8 +10,8 @@
 import sys
 sys.path.insert(0, "../")
 
-from smodels.statistics.simplifiedLikelihoods import SLLikelihoodComputer
-SLLikelihoodComputer.debug_mode = True
+from smodels.statistics.simplifiedLikelihoods import SLUpperLimitComputer
+SLUpperLimitComputer.debug_mode = True
 from smodels.matching.theoryPrediction import theoryPredictionsFor, \
      TheoryPredictionsCombiner
 from smodels.base.smodelsLogging import setLogLevel
@@ -62,7 +62,7 @@ class CombinedTheoryPredsTest(unittest.TestCase):
         self.assertAlmostEqual(combiner.nll_min(), 12.223407084934427, 4)
         ulmu = combiner.getUpperLimitOnMu()
         # 16.78997035426023/4.71
-        self.assertAlmostEqual(ulmu, 3.7926103695052884, 3)
+        self.assertAlmostEqual(ulmu, 3.599591840635913, 3)
         ulmu_exp = combiner.getUpperLimitOnMu(evaluationType=apriori)
         self.assertAlmostEqual(ulmu_exp, 2.1431580557869347, 3)
 
@@ -132,7 +132,7 @@ class CombinedTheoryPredsTest(unittest.TestCase):
         # mu_hat 0.035 lmax 0.00011 ul_mu 0.27
         combiner = TheoryPredictionsCombiner(tpreds)
         combiner.computeStatistics()
-        fmh = combiner.statsComputer.get_five_values(evaluationType=observed,
+        fmh = combiner.statsComputer.computeStatistics(evaluationType=observed,
                 return_nll = True )
         mu_hat, nll_min = fmh["muhat"], fmh["nll_min"]
         nllsm = combiner.nllsm()
@@ -220,13 +220,14 @@ class CombinedTheoryPredsTest(unittest.TestCase):
         nllbsm = combiner.nll(mu=1.0)
         nllbsmE = combiner.nll(mu=1.0, evaluationType=apriori)
 
+
         nllbsm = combiner.nll( mu=1.0)
         nllbsmE = combiner.nll( mu=1.0, evaluationType=apriori)
 
         self.assertAlmostEqual(nllsm, 2.293189355862929, 2)
         self.assertAlmostEqual(nllbsm, 1.8787336722875243, 2)
         self.assertAlmostEqual(nll_min, 1.550852032050606, 2)
-        self.assertAlmostEqual(combiner.getRValue(), 0.11910627080455084, 4)
+        self.assertAlmostEqual(combiner.getRValue(), 0.12708903439609182, 4)
 
         # Also check if likelihood dict is defined:
         muvals = np.linspace(0.,3.,10)
