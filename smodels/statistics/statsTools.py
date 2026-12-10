@@ -558,6 +558,9 @@ class StatsComputer:
                 elif model_type in [ "pyhf", "full_pyhf" ]:
                     computerList.append(CompRetriever.forPyhf(regionSet=regionSet,dataset=dataset,
                                                     nsigDict=srNsigDict))
+                elif model_type in [ "roofit", "full_roofit" ]:
+                    computerList.append(CompRetriever.forRoofit(regionSet=regionSet,dataset=dataset,
+                                                    nsigDict=srNsigDict))
                 else:
                     logger.error(f"Unknown statistical model type {model_type} for regionSet {regionSet} in dataset {dataset}")
                     raise SModelSError(f"Unknown statistical model type {model_type} for regionSet {regionSet} in dataset {dataset}")
