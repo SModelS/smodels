@@ -235,7 +235,8 @@ class Database(object):
     def getExpResults(self, analysisIDs : list = ['all'],
             datasetIDs : list = ['all'], txnames : list = ['all'],
             dataTypes : list = ['all'], useNonValidated : bool = False,
-            onlyWithExpected : bool = False ) -> list:
+            onlyWithExpected : bool = False,
+            keepEmptyDatasets : bool = True ) -> list:
         """
         Select (filter) the results within the database satisfying the
         restrictions set by the arguments and returns the corresponding
@@ -245,14 +246,16 @@ class Database(object):
         self.selectExpResults(analysisIDs=analysisIDs, datasetIDs=datasetIDs,
                              txnames=txnames, dataTypes=dataTypes,
                              useNonValidated=useNonValidated,
-                             onlyWithExpected=onlyWithExpected)
+                             onlyWithExpected=onlyWithExpected,
+                             keepEmptyDatasets=keepEmptyDatasets)
 
         return self.expResultList[:]
 
     def selectExpResults(self, analysisIDs : list = ['all'],
             datasetIDs : list = ['all'], txnames : list =['all'],
             dataTypes : list = ['all'], useNonValidated : bool = False,
-            onlyWithExpected : bool = False ):
+            onlyWithExpected : bool = False,
+            keepEmptyDatasets : bool = True ):
         """
         Selects (filter) the results within the database satisfying the
         restrictions set by the arguments and updates the centralized SMS
@@ -273,11 +276,14 @@ class Database(object):
                                 will not be included
         :param onlyWithExpected: Return only those results that have evaluationType values
                  also. Note that this is trivially fulfilled for all efficiency maps.
+        :param keepEmptyDatasets: If False, drop datasets (and analyses) that end up
+                 containing no txnames after filtering.
         """
 
         for sub in self.subs:
             sub.setActiveExpResults(analysisIDs, datasetIDs, txnames, dataTypes,
-                                    useNonValidated, onlyWithExpected)
+                                    useNonValidated, onlyWithExpected,
+                                    keepEmptyDatasets)
         # Update SMS map
         expDict = self._allExpSMSDict
         self.expSMSDict = expDict.filter(self.expResultList)
@@ -1080,7 +1086,8 @@ class SubDatabase(object):
     def setActiveExpResults(self, analysisIDs: Union[str, List[str]]=['all'],
             datasetIDs: List[str]=['all'], txnames: Union[str, List[str]]=['all'],
             dataTypes: List[str]=['all'], useNonValidated: bool=False,
-            onlyWithExpected: bool=False):
+            onlyWithExpected: bool=False,
+            keepEmptyDatasets: bool=True):
         """
         Filter the experimental results and store them in activeResults.
 
@@ -1099,6 +1106,8 @@ class SubDatabase(object):
                                 will not be included
         :param onlyWithExpected: Return only those results that have evaluationType values
                  also. Note that this is trivially fulfilled for all efficiency maps.
+        :param keepEmptyDatasets: If False, drop datasets (and analyses) that end up
+                 containing no txnames after filtering.
         :returns: list of ExpResult objects or the ExpResult object if the list
                   contains only one result
 
@@ -1106,12 +1115,13 @@ class SubDatabase(object):
 
         self._activeResults = self.getExpResults(analysisIDs, datasetIDs, txnames,
                                                 dataTypes, useNonValidated,
-                                                onlyWithExpected)
+                                                onlyWithExpected, keepEmptyDatasets)
 
     def getExpResults(self, analysisIDs: Union[str, List[str]]=['all'],
             datasetIDs: List[str]=['all'], txnames: Union[str, List[str]]=['all'],
             dataTypes: List[str]=['all'], useNonValidated: bool=False,
-            onlyWithExpected: bool=False) -> List[ExpResult]:
+            onlyWithExpected: bool=False,
+            keepEmptyDatasets: bool=True) -> List[ExpResult]:
         """
         Returns a list of ExpResult objects.
 
@@ -1139,6 +1149,8 @@ class SubDatabase(object):
                                 will not be included
         :param onlyWithExpected: Return only those results that have evaluationType values
                  also. Note that this is trivially fulfilled for all efficiency maps.
+        :param keepEmptyDatasets: If False, drop datasets (and analyses) that end up
+                 containing no txnames after filtering.
         :returns: list of ExpResult objects or the ExpResult object if the list
                   contains only one result
 
@@ -1243,12 +1255,14 @@ class SubDatabase(object):
                 # Skip data set not containing any of the required txnames:
                 if not newDataSet.txnameList or newDataSet.txnameList == []:
                     logger.debug ( f"dataset {newDataSet.dataInfo.dataId} has no txnames" )
-                    # continue
+                    if not keepEmptyDatasets:
+                        continue
                 newExpResult.datasets.append(newDataSet)
             # Skip analysis not containing any of the required txnames:
             if not newExpResult.getTxNames():
                 logger.debug ( f"{newExpResult.globalInfo.id} has no txnames" )
-                # continue
+                if not keepEmptyDatasets:
+                    continue
             expResultList.append(newExpResult)
         return expResultList
 
