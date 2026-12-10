@@ -230,6 +230,24 @@ class CompRetriever:
         return upperLimitComputer
 
     @classmethod
+    def forRoofit( cls, regionSet : str, dataset : CombinedDataSet,
+                   nsigDict : dict ):
+        """ get a sub computer for a ROOT/roofit statistical model.
+
+        ROOT models are only supported through the spey-roofit backend,
+        so this factory simply delegates to :class:`SpeyRetriever`.
+
+        :param regionSet: name of signal region set
+        :param dataset: CombinedDataSet object
+        :param nsigDict: Dictionary with signal yields for each SR
+
+        :returns: a sub computer
+        """
+        from smodels.statistics.speyTools import SpeyRetriever
+        return SpeyRetriever.forRoofit(regionSet=regionSet, dataset=dataset,
+                                       nsigDict=nsigDict)
+
+    @classmethod
     def forPyhf( cls, regionSet : str, dataset : CombinedDataSet,
                  nsigDict : dict ) -> PyhfUpperLimitComputer:
         """ get a sub computer for pyhf combination.

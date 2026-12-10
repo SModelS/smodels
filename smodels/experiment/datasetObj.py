@@ -524,6 +524,8 @@ class CombinedDataSet(object):
                     types.add ( "simplified" )
                 elif model_type in [ "full_pyhf", "pyhf" ]:
                     types.add ( "pyhf" )
+                elif model_type in [ "full_roofit", "roofit" ]:
+                    types.add ( "roofit" )
             self.type = "+".join ( types )
         return self.type
 
