@@ -180,12 +180,13 @@ class TheorySMS(GenericSMS):
         newSMS.maxWeight = self.maxWeight
         newSMS.prodXSec = self.prodXSec
         newSMS.decayBRs = self.decayBRs
+        newSMS._allAncestors = [self]
         if hasattr(self,'weightList'):
             newSMS.weightList = self.weightList.copy()
         if self._ancestors is not None:
-            newSMS._ancestors = self._ancestors[:]
+            newSMS._ancestors += self._ancestors[:]
         if self._allAncestors is not None:
-            newSMS._allAncestors = self._allAncestors[:]
+            newSMS._allAncestors += self._allAncestors[:]
         newSMS._sorted = self._sorted
         newSMS.smsID = self.smsID
         newSMS.coveredBy = set(list(self.coveredBy)[:])
