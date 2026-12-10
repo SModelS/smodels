@@ -24,7 +24,7 @@ Release v3.3.0, Thu 17 Dec 2026
   * Introduce model type "full_pyhf" in statModels
 
 Changes that do not affect the end user:
-  * First support for roofit
+  * First experimental support for roofit via spey
   * Updated unit-test reference outputs for the revised Asimov treatment.
   * Introduced convenience theoryprediction.experimentalId method
   * In case a text database is given, and we have an unpickling error,
