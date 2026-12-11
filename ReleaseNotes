@@ -20,6 +20,11 @@ Release v3.3.0, Thu 17 Dec 2026
   * Database, changed to NN model with signal uncertainties for ATLAS-SUSY-2018-16,
     updated NN models for ATLAS-SUSY-2019-09, ATLAS-SUSY-2019-08, 
                           ATLAS-SUSY-2018-04, ATLAS-SUSY-2018-32
+  * Database update: two new 13 TeV UL results: CMS-EXO-19-002, CMS-TOP-18-003, 
+    new txnames for existing analyses: RPV stop topologies
+    (TBB*, TTT*, TXX*, TYY*; recast arXiv:2609.00127) added to ATLAS-SUSY-2016-07,
+    ATLAS-SUSY-2016-14, ATLAS-SUSY-2018-09, ATLAS-SUSY-2018-10, ATLAS-SUSY-2018-22,
+    ATLAS-SUSY-2018-31, CMS-SUS-16-033 and CMS-SUS-19-006
   * NNAdapter now imported from hep_olll (pypi)
   * Introduce model type "full_pyhf" in statModels
 
