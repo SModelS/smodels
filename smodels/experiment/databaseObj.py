@@ -625,8 +625,11 @@ class SubDatabase(object):
             self.loadBinaryFile(lastm_only=True)
             # logger.error( "needs update?" )
             return(self.pcl_meta.needsUpdate(self.txt_meta))
-        except(IOError, DatabaseNotFoundException, TypeError, ValueError):
+        except(IOError, DatabaseNotFoundException, TypeError, ValueError,
+               UnpicklingError, SModelSError):
             # if we encounter a problem, we rebuild the database.
+            # loadBinaryFile() wraps a bad pickle into an SModelSError, so
+            # catching UnpicklingError alone would not be enough
             return True
 
     def createBinaryFile(self, filename : Union[None,PathType] = None ):
