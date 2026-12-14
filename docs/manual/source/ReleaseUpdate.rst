@@ -34,6 +34,41 @@ What's New
 ==========
 The major novelties of all releases since v1.0 are as follows:
 
+New in Version 3.3.0:
+^^^^^^^^^^^^^^^^^^^^^
+
+**Changes in the code:**
+
+  * Fixed a bug with prefit CLs and upper limit values for `NNs <statistics.html#module-statistics.nnInterface>`_
+  * Fixed the Asimov data treatment for `simplified likelihoods <statistics.html#module-statistics.simplifiedLikelihoods>`_ and :ref:`analyses combinations <analysesCombination>`, aligning their CLs and upper limits with the NN treatment. Asimov computers are now cached per evaluation type, ``nll_minA`` is the Asimov nll at mu=0, and the a posteriori convention uses ``mu_hat=0`` and ``nll=nllA``. Results for simplified-likelihood and analysis-combination CLs and upper limits may change slightly.
+  * Fixed `database.getExpResults <experiment.html#experiment.databaseObj.Database.getExpResults>`_ ( ``txnames = [ ... ]`` ) filter, it got ignored in recent SModelS versions.
+  * Renamed the pmSigma argument to nnSigma in the `statistical interfaces <statistics.html#module-statistics>`_. nnSigma explicitly denotes the uncertainty from the NN model only, not any other statistical or systematic uncertainty.
+  * Small build fix for :ref:`resummino <xsecResummino>` adapter if gsl is in non-standard path
+  * mu=1e9 added to list of values tried out when bracketing upper limits
+  * Phasing out `getLlhds <statistics.html#statistics.analysesCombinations.AnaCombLikelihoodComputer.getLlhds>`_ in favor of `getNLLs <statistics.html#statistics.analysesCombinations.AnaCombLikelihoodComputer.getNLLs>`_
+  * A "~" in :ref:`database paths <parameterFilePath>` now expands to $HOME
+  * NNAdapter now imported from `hep_olll <https://pypi.org/project/hep-olll/>`_ (pypi)
+
+**Changes/additions to the database:**
+
+  * Introduced model type ``full_pyhf`` in `statModels <DatabaseStructure.html#experimental-result-folder>`_
+  * NN models in existing analyses:
+
+     * updated NN models for ATLAS-SUSY-2019-09, ATLAS-SUSY-2019-08, ATLAS-SUSY-2018-04, ATLAS-SUSY-2018-32
+     * changed to NN model with signal uncertainties for ATLAS-SUSY-2018-16
+
+  * |Database| update: new |ULrs| and |EMrs| for VLQ topologies (new |txnames| TBB*, TTT*, TXX*, TYY*) from recast in `arXiv:2609.00127 <https://arxiv.org/abs/2609.00127>`_ for ATLAS-SUSY-2016-07, ATLAS-SUSY-2016-14, ATLAS-SUSY-2018-09, ATLAS-SUSY-2018-10, ATLAS-SUSY-2018-22, ATLAS-SUSY-2018-31, CMS-SUS-16-033, CMS-SUS-19-006, CMS-EXO-19-002 and CMS-TOP-18-003 (CMS-EXO-19-002 and CMS-TOP-18-003 are new analyses in v3.3.0)
+
+**Changes that do not affect the end user:**
+
+  * First experimental support for roofit via `spey <https://spey.readthedocs.io>`_
+  * Updated unit-test reference outputs for the revised Asimov treatment
+  * Introduced convenience `theoryprediction.experimentalId <matching.html#matching.theoryPrediction.TheoryPrediction.experimentalId>`_ method
+  * In case a text |database| is given, and we have an unpickling error, try repickling (only affecting running in parallel on clusters with text |database|)
+  * Started modelMeta to document provenance of stats models
+  * Increased verbosity in `determineBrentBracket <statistics.html#statistics.basicStats.determineBrentBracket>`_
+  * Small fix in `pyhfInterface.totalYieldsFromSignals <statistics.html#statistics.pyhfInterface.PyhfUpperLimitComputer.totalYieldsFromSignals>`_ debugging method
+
 New in Version 3.2.1:
 ^^^^^^^^^^^^^^^^^^^^^
 
