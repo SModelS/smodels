@@ -126,11 +126,10 @@ class Meta(object):
         #ret = lastm
         #ctr=0
         for f in os.listdir ( subdir ):
-            if f in [ "orig", "sms.root", "validation", ".git",
-                      "exclusion_lines.json" ]:
+            if f in [ "orig", "sms.root", ".git", "exclusion_lines.json" ]:
                 continue
-            if f.startswith ( "validation" ):
-                # everything that reeks of validation, we skip
+            # everything that reeks of validation, we skip
+            if "validation" in f.lower():
                 continue
             if f[-1:]=="~":
                 continue
