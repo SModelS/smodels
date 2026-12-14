@@ -129,6 +129,9 @@ class Meta(object):
             if f in [ "orig", "sms.root", "validation", ".git",
                       "exclusion_lines.json" ]:
                 continue
+            if f.startswith ( "validation" ):
+                # everything that reeks of validation, we skip
+                continue
             if f[-1:]=="~":
                 continue
             if f[0]==".":
