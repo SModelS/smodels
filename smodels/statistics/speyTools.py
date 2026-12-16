@@ -9,13 +9,14 @@
 
 """
 
-__all__ = [ "SpeyRetriever"]
+__all__ = [ "SpeyRetriever", "SpeyRoofitData" ]
 
 from typing import Optional
 from spey import ExpectationType, get_backend
 from smodels.base.physicsUnits import UnitXSec
 from smodels.statistics.exceptions import SModelSStatisticsError as SModelSError
 from smodels.experiment.datasetObj import DataSet, CombinedDataSet
+from smodels.statistics.speyRoofit import SpeyRoofitData
 # spey.set_optimiser( "iminuit" )
 
 from smodels.base.smodelsLogging import logger
@@ -25,6 +26,18 @@ from smodels.statistics.analysesCombinations import AnaCombLikelihoodComputer
 
 _debug = { "writePoint": False } # for debugging only
 
+def suppressSpeyThanks():
+    """ spey has this 'thank you for using Spey' message, atexit
+    Calling this function turns that off
+    """
+    import atexit
+    import spey
+    try:
+        atexit.unregister(spey._print_thanks)
+    except Exception:
+        pass
+
+# suppressSpeyThanks() ## if you want to turn off the spey thank you msg
 
 class SpeyModelFacade:
     """ very simple container that wraps around spey models,
@@ -35,9 +48,12 @@ class SpeyModelFacade:
         self.speyModel = speyModel
         self.dataType = dataType
         self.name = name
-        self.likelihoodComputer = self
         self.allowNegativeSignals = False
         self.totalXsec = totalXsec
+        # official (observed/expected) upper limits on the cross-section,
+        # set e.g. for single bin results from the dataInfo
+        self.upperLimit = None
+        self.expectedUpperLimit = None
 
     def nll_min ( self, evaluationType : NllEvalType = observed,
                   allowNegativeSignals : bool = False,
@@ -88,6 +104,18 @@ class SpeyModelFacade:
 
     def getUpperLimitOnMu ( self, evaluationType : NllEvalType = observed,
             nSigma : int = 0, **kwargs ) -> float:
+        # If the upper limits have been provided (e.g. by the dataInfo
+        # of a single bin result), use them directly
+        if nSigma == 0:
+            if evaluationType == observed:
+                ul = self.upperLimit
+            else:
+                ul = self.expectedUpperLimit
+            if ul is not None and self.totalXsec is not None:
+                if self.totalXsec.asNumber() == 0.:
+                    return None
+                return float((ul/self.totalXsec).asNumber())
+
         exp = self.translateExpectationType ( evaluationType )
         expected_pvalue = "nominal"
         if nSigma != 0:
@@ -190,6 +218,7 @@ class SpeyRetriever:
                             analysis = dataset.globalInfo.id,
             )
             facade = SpeyModelFacade ( speyModel, "SL", covname, xsec )
+            facade.regionSet = regionSet
             return facade
         # SLv2
         try:
@@ -213,6 +242,7 @@ class SpeyRetriever:
             f.write ( f"lumi={lumi}\n" )
             f.close()
         facade = SpeyModelFacade ( speyModel, "SL", covname, xsec )
+        facade.regionSet = regionSet
         return facade
 
     @classmethod
@@ -248,6 +278,9 @@ class SpeyRetriever:
         name = dataset.dataInfo.dataId
         xsec = nsig / dataset.globalInfo.lumi
         facade = SpeyModelFacade ( speyModel, "1bin", name, xsec )
+        facade.upperLimit = getattr(dataset.dataInfo, "upperLimit", None)
+        facade.expectedUpperLimit = getattr(dataset.dataInfo, "expectedUpperLimit", None)
+        facade.regionSet = regionSet
         return facade
 
     @classmethod
@@ -307,7 +340,51 @@ class SpeyRetriever:
         # facade = SpeyModelFacade ( speyModel, "nn",
         #                             model_filename, xsec )
         # # os.unlink ( tempf )
+        # facade.regionSet = regionSet
         # return facade
+
+    @classmethod
+    def forRoofit(cls, regionSet: str, dataset: object, 
+            nsigDict: dict) -> SpeyModelFacade:
+        """ get a sub computer for a ROOT/roofit statistical model.
+
+        :param regionSet: name of signal region set
+        :param dataset: CombinedDataSet object
+        :param nsigDict: Dictionary with signal yields for each SR
+
+        :returns: a sub computer
+        """
+        data = SpeyRoofitData.createDataObject ( dataset, nsigDict, regionSet )
+        if data is None:
+            raise SModelSError ( f"regionSet {regionSet} in dataset "
+                                 f"{dataset.globalInfo.id} has no ROOT roofit model" )
+
+        try:
+            stat_wrapper = get_backend("root.roofit")
+            # stat_wrapper = get_backend("root.cms-combine")
+        except Exception as e:
+            data.cleanup()
+            raise SModelSError(
+                "The root.roofit backend is needed for roofit statistical "
+                "models. Please install and register the spey-roofit plugin."
+            ) from e
+
+        analysis = dataset.globalInfo.id
+        try:
+            #print (f"qqqq @@@" )
+            #import sys, IPython; IPython.embed( colors = "neutral" ); sys.exit()
+            speyModel = stat_wrapper( workspace = data.rootFile,
+                                      signal_yields = data.signal_yields,
+                                      analysis = analysis )
+        except Exception:
+            data.cleanup()
+            raise
+        xsec = data.totalYield / dataset.globalInfo.lumi
+        facade = SpeyModelFacade ( speyModel, "roofit", data.rootFileName, xsec )
+        # Keep the temporary ROOT file alive for as long as the model is used.
+        facade.roofitData = data
+        return facade
+
 
     @classmethod
     def forPyhf(cls, regionSet: str, dataset: object, nsigDict: dict) -> SpeyModelFacade:
@@ -337,6 +414,7 @@ class SpeyRetriever:
         xsec = sum (list(nsigDict.values())) / dataset.globalInfo.lumi
         mname = data.jsonFile# s[i]
         facade = SpeyModelFacade ( speyModel, "pyhf", mname, xsec )
+        facade.regionSet = regionSet
         return facade
 
     @classmethod

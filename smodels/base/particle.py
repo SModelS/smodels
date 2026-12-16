@@ -371,6 +371,25 @@ class Particle(object):
         else:
             return False
 
+    def isEqualTo(self, particle: 'Particle') -> bool:
+        """
+        Check if self and particle have the same normalized attributes.
+
+        :param particle: Particle object
+
+        :return: True/False
+        """
+
+        if not isinstance(particle, Particle):
+            return False
+        attrDictA = self.__class__._normalizedAttrDict(self.__dict__)
+        attrDictB = self.__class__._normalizedAttrDict(particle.__dict__)
+        attrDictA.pop('label', None)
+        attrDictB.pop('label', None)
+        if attrDictA != attrDictB:
+            return False
+
+        return True
 
 class InvisibleParticle(Particle):
 

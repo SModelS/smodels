@@ -37,11 +37,33 @@ class AdditiveDBTest(unittest.TestCase):
         """ checks if empty result stays in """
         from databaseLoader import dbpathtiny
         db = Database ( dbpathtiny )
+        ers_tot = db.expResultList
         ers = db.getExpResults()
         nres = len(ers)
         if nres != 2:
             print ( f"[testAdditiveDB] number of results in tinydb is {nres}: {[ x.globalInfo.id for x in ers ]}" )
         self.assertTrue ( nres==2 )
+
+    def testKeepEmptyDatasetsFlag(self):
+        """ tests keepEmptyDatasets flag in getExpResults """
+        from databaseLoader import database
+        # Filter to a txname that does not exist: datasets become empty after filtering.
+        res_keep = database.getExpResults(analysisIDs='CMS-PAS-SUS-15-002',
+                                          txnames='TDoesNotExist',
+                                          keepEmptyDatasets=True)
+        self.assertEqual(len(res_keep), 1)
+        self.assertEqual(res_keep[0].getTxNames(), [])
+        # Default behavior should be the same as keepEmptyDatasets=True
+        res_default = database.getExpResults(analysisIDs='CMS-PAS-SUS-15-002',
+                                             txnames='TDoesNotExist')
+        self.assertEqual(len(res_default), 1)
+        self.assertEqual(res_default[0].getTxNames(), [])
+
+        # When dropping empty datasets/analyses, the filtered-out result should disappear.
+        res_drop = database.getExpResults(analysisIDs='CMS-PAS-SUS-15-002',
+                                          txnames='TDoesNotExist',
+                                          keepEmptyDatasets=False)
+        self.assertEqual(res_drop, [])
 
     def testAddingTxname(self):
         """ tests adding same dataset """

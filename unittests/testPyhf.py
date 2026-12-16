@@ -409,21 +409,23 @@ class PyhfTest(unittest.TestCase):
             if predList:
                 dataSetResults.append(predList)
 
-        combinedRes = _getCombinedResultFor(dataSetResults,expResult)
-        combinedRes.setStatsComputer()
+        # _getCombinedResultFor returns a TheoryPredictionList with a single entry
+        combinedRes = _getCombinedResultFor(dataSetResults,expResult)[0]
 
-        patch = combinedRes._statsComputer.subComputers[0].patch
+        patch = combinedRes.statsComputer.subComputers[0].patch
 
         with open('patch_2018-16.json','r') as f:
             patch_ref = json.load(f)
 
-        equals = patch == patch_ref
+        from unitTestHelpers import equalObjs
+        # (allow for floating point rounding in the signal yields)
+        equals = equalObjs(patch, patch_ref, allowedRelDiff=1e-10)
         if not equals:
             logger.error ( "patch_2018-16.json != debug.json" )
             with open('debug.json','w') as f:
                 json.dump(patch,f,indent=4)
-            
-        self.assertEqual(patch,patch_ref)
+
+        self.assertTrue(equals)
 
 if __name__ == "__main__":
     unittest.main()

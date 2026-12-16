@@ -51,7 +51,7 @@ class Info(object):
             else:
                 raise SModelSError ( f"region {region} is neither a string nor a dictionary in {self.path}" )
             for key in [ "type", "smodels", "pyhf", "sl", "onnx" ]:
-                if key not in regionDict:
+                if key not in regionDict and key not in [ "roofit" ]:
                     logger.debug ( f"region {label} has no {key} defined, setting to default value in {self.path}.")
             # Set defaults (if they were not defined)
             regionDict.setdefault("type", "SR")
@@ -160,8 +160,8 @@ class Info(object):
                 if len(model_tuple) != 2:
                     raise SModelSError ( f"In {self.path}: statModels has to be a dict of lists of tuples of length 2, but its values are of length {len(model_tuple)}" )
                 model_type,model = model_tuple
-                if model_type not in [ "sl", "full_pyhf", "pyhf", "onnx" ]:
-                    raise SModelSError ( f"In {self.path}: model_type {model_type} is unknown. should be of: onnx, pyhf, full_pyhf, sl" )
+                if model_type not in [ "sl", "full_pyhf", "pyhf", "onnx", "full_roofit", "roofit" ]:
+                    raise SModelSError ( f"In {self.path}: model_type {model_type} is unknown. should be one of: onnx, pyhf, full_pyhf, sl" )
                 if not isinstance ( model, str ):
                     raise SModelSError ( f"In {self.path}: model has to be a string, but is {type(model)}" )
                 if not os.path.isfile ( os.path.join(os.path.dirname(self.path), model) ):
@@ -204,7 +204,8 @@ class Info(object):
                     elif model_type in [ "full_pyhf", "pyhf" ]:
                         with open(fullPath,"rt") as f:
                             txt = json.load(f)
-                    elif model_type == "onnx":
+                    elif model_type in [ "full_roofit", "roofit", "onnx" ]:
+                        # ROOT files as well as ONNX models are cahced as raw bytes
                         txt = f.read()
                     else:
                         logger.error ( f"model_type {model_type} is unknown. should be of: onnx, pyhf, full_pyhf, sl" )

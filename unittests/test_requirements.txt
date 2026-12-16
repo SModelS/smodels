@@ -11,3 +11,4 @@ redirector
 line_profiler
 graphviz
 spey
+spey-pyhf

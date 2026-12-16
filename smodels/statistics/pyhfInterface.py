@@ -19,7 +19,7 @@ from smodels.base.smodelsLogging import logger
 from smodels.base.physicsUnits import UnitXSec, UnitLumi
 from smodels.statistics.basicStats import findRoot, clsType
 from smodels.tools.caching import roundCache, lru_cache
-from smodels.matching.theoryPrediction import mu_digits
+from smodels.tools.caching import mu_digits
 from smodels.statistics.basicStats import observed, apriori, aposteriori, NllEvalType
 import logging
 logging.getLogger("pyhf").setLevel(logging.CRITICAL)
@@ -121,18 +121,21 @@ class PyhfData:
     :ivar regions: the SModelS regions
     :ivar globalInfo: None, or link to globalInfo (for debugging)
     :ivar jsonFileName: name of json file (optional)
+    :ivar regionSet: the label for the set of signal regions used by the pyhf model.
     """
 
     def __init__( self, nsignals : Dict, inputJson : dict,
             regions : Optional[list] = None, includeCRs : bool = False,
             signalUncertainty : Optional[float] = None,
-            globalInfo : Optional[object] = None, jsonFileName : Optional[str] = None ):
+            globalInfo : Optional[object] = None, jsonFileName : Optional[str] = None,
+            regionSet : str = "" ):
         self.globalInfo = globalInfo
         self.nsignals = nsignals
         self.getTotalSignalYield()
         self.jsonFileName = jsonFileName
         self.regions = regions
         self.inputJson = inputJson
+        self.regionSet = regionSet
         if regions is None:
             # If no name has been provided for the json file(s)
             # and the channels, use fake ones
@@ -376,7 +379,8 @@ class PyhfUpperLimitComputer:
     signal information in the 'data' instance of 'PyhfData'
     """
 
-    def __init__(self, data: PyhfData, cl : float =0.95, lumi : Optional[UnitLumi]= None ):
+    def __init__( self, data: PyhfData, cl : float =0.95,
+                  lumi : Optional[UnitLumi]= None ):
         """
 
         :param data: instance of 'PyhfData' holding the signals information
@@ -405,6 +409,10 @@ class PyhfUpperLimitComputer:
         self.data = data
         self.lumi = lumi
         self.name = data.jsonFileName
+        self.regionSet = getattr(data,"regionSet", "")
+        self.statsModelName = f"{self.regionSet} (pyhf)"
+        if type(data.globalInfo) != type(None):
+            self.name = f"{data.globalInfo.id}:{data.jsonFileName}"
         self.dataType = "pyhf"
         self.allowNegativeSignals = False
         self.nsignals = copy.deepcopy ( self.data.nsignals )
@@ -428,11 +436,11 @@ class PyhfUpperLimitComputer:
         # self.checkPyhfVersion()
         self.welcome()
 
-    def totalYieldsFromSignals ( self, poi_test : float ) -> list :
+    def totalYieldsFromSignals ( self, mu : float ) -> list :
         """ given the signal yields self.nsignals, return the total
         yields, signal + background. mostly needed for debugging.
 
-        :param poi_test: signal strength multiplier to test
+        :param mu: signal strength multiplier to test
         :returns: list of total yields
         """
         yields = {}
@@ -440,34 +448,45 @@ class PyhfUpperLimitComputer:
         observations = {}
         bgs = {}
         for obs in self.workspace["observations"]:
-            observations[obs["name"]]=sum(obs["data"])
-        for bg in self.workspace["channels"]:
-            bgs[bg["name"]]=0.
+            srname = obs["name"]
+            data = obs["data"]
+            if len(data)>1:
+                for i,d in enumerate(data):
+                    observations[ f"{srname}[{i}]" ] = d
+            else:
+                observations[ srname ]=sum(data) # has only one element
+        channels = self.workspace["channels"]
+        for bg in channels:
+            samples = bg["samples"]
             for sample in bg["samples"]:
-                if sample["name"]=="Bkg":
-                    bgs[ bg["name"] ] += sum ( sample["data"] )
+                if True: # sample["name"]=="Bkg":
+                    pyhfname = bg["name"]
+                    data = sample["data"]
+                    if len(data)>1:
+                        for i,d in enumerate(data):
+                            srname = f"{pyhfname}[{i}]"
+                            if not srname in bgs:
+                                bgs[srname]=0.
+                            bgs[ srname ] += d
+                    else:
+                        if not pyhfname in bgs:
+                            bgs[pyhfname]=0.
+                        bgs[pyhfname] += sum(data) # has only one element
         ## its important that we pick up the order from self.data.nsignals
         for regionName, signal in self.data.nsignals.items():
             region = self.data.globalInfo.regionMappings[regionName]
             pyhfname = region["pyhf"]
             region_type = region["type"]
-            S = signal * poi_test
+            S = signal * mu
             if region_type == "CR":
+                if not pyhfname in observations:
+                    observations[pyhfname]=0.
                 S += observations[pyhfname]
             else:
+                if not pyhfname in bgs:
+                    bgs[pyhfname]=0.
                 S += bgs[pyhfname]
             yields[pyhfname] = S
-        """
-        for channel in channels:
-            name = channel["name"]
-            if name not in yields:
-                continue
-#            assert name in self.data.nsignals.keys(), f"{name} not in {self.data.nsignals.keys()}"
-            for sample in channel["samples"]:
-                if "data" in sample:
-                    yields[name]+=sample["data"][0]
-        import sys, IPython; IPython.embed( colors = "neutral" ); sys.exit()
-        """
         return list(yields.values())
 
     def getTotalXSec ( self ) -> UnitXSec:
@@ -1034,13 +1053,17 @@ class PyhfUpperLimitComputer:
         alpha-CLs: return 0.05 - CLs
         1-CLs: returns 1-CLs value
         CLs: returns CLs value
+        :param nnSigma: only nnSigma=0 is supported by pyhf. It denotes the
+        uncertainty of the NN model prediction, i.e. exclusively the NN
+        model error, not any other statistical or systematic error.
 
         :returns: whatever return_type asks for, possibly nan.
         """
         if reset_data:
             self.__init__(self.data, self.cl, self.lumi)
-        if "pmSigma" in kwargs:
-            assert kwargs["pmSigma"] == 0, f"no CLs with pmSigma {pmSigma} for pyhf"
+        if "nnSigma" in kwargs:
+            assert kwargs["nnSigma"] == 0, \
+                f"no CLs with nnSigma {kwargs['nnSigma']} for pyhf"
         ret = self._CLs ( mu / self.scale, evaluationType, return_type, nSigma )
         return ret
 
@@ -1147,10 +1170,13 @@ class PyhfUpperLimitComputer:
 
         :param evaluationType: if set to apriori: uses expected SM backgrounds
         as signals, else uses 'self.nsignals'
+        :param kwargs: may contain nnSigma, the uncertainty of the NN model
+        prediction. It is ignored by the pyhf computer; this is exclusively
+        the NN model error, not any other statistical or systematic error.
         :return: the upper limit at 'self.cl' level (0.95 by default)
         """
-        if "pmSigma" in kwargs: #  and kwargs["pmSigma"] == 0:
-            kwargs.pop ( "pmSigma" )
+        if "nnSigma" in kwargs: #  and kwargs["nnSigma"] == 0:
+            kwargs.pop ( "nnSigma" )
         if len ( kwargs ) > 0:
             logger.warning ( f"pyhf computer will ignore {kwargs}" )
         return self._getUpperLimitOnMu ( evaluationType, nSigma )

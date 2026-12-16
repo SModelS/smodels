@@ -100,6 +100,8 @@ class Database(object):
                      optionally specifying signal regions, e.g. { "anaid1:SR1":
                      ( "anaid2:SR2", "anaid3" ) }
         """
+        if "~" in base:
+            base = os.path.expanduser ( base )
         self.subs = []
         if "_fastlim" in base:  # for backwards compatibility
             base = base.replace("_fastlim", "+fastlim")
@@ -233,7 +235,8 @@ class Database(object):
     def getExpResults(self, analysisIDs : list = ['all'],
             datasetIDs : list = ['all'], txnames : list = ['all'],
             dataTypes : list = ['all'], useNonValidated : bool = False,
-            onlyWithExpected : bool = False ) -> list:
+            onlyWithExpected : bool = False,
+            keepEmptyDatasets : bool = True ) -> list:
         """
         Select (filter) the results within the database satisfying the
         restrictions set by the arguments and returns the corresponding
@@ -243,14 +246,16 @@ class Database(object):
         self.selectExpResults(analysisIDs=analysisIDs, datasetIDs=datasetIDs,
                              txnames=txnames, dataTypes=dataTypes,
                              useNonValidated=useNonValidated,
-                             onlyWithExpected=onlyWithExpected)
+                             onlyWithExpected=onlyWithExpected,
+                             keepEmptyDatasets=keepEmptyDatasets)
 
         return self.expResultList[:]
 
     def selectExpResults(self, analysisIDs : list = ['all'],
             datasetIDs : list = ['all'], txnames : list =['all'],
             dataTypes : list = ['all'], useNonValidated : bool = False,
-            onlyWithExpected : bool = False ):
+            onlyWithExpected : bool = False,
+            keepEmptyDatasets : bool = True ):
         """
         Selects (filter) the results within the database satisfying the
         restrictions set by the arguments and updates the centralized SMS
@@ -271,11 +276,14 @@ class Database(object):
                                 will not be included
         :param onlyWithExpected: Return only those results that have evaluationType values
                  also. Note that this is trivially fulfilled for all efficiency maps.
+        :param keepEmptyDatasets: If False, drop datasets (and analyses) that end up
+                 containing no txnames after filtering.
         """
 
         for sub in self.subs:
             sub.setActiveExpResults(analysisIDs, datasetIDs, txnames, dataTypes,
-                                    useNonValidated, onlyWithExpected)
+                                    useNonValidated, onlyWithExpected,
+                                    keepEmptyDatasets)
         # Update SMS map
         expDict = self._allExpSMSDict
         self.expSMSDict = expDict.filter(self.expResultList)
@@ -569,10 +577,14 @@ class SubDatabase(object):
                         self.createBinaryFile()
                         return self
                     logger.info(f"loading binary db file {self.pcl_meta.pathname} format version {self.pcl_meta.format_version}" )
-                    if sys.version[0] == "2":
-                        self.expResultList = serializer.load(f)
-                    else:
+                    try:
                         self.expResultList = serializer.load(f, encoding="latin1")
+                    except UnpicklingError as e:
+                        logger.warning("Unpickling error, trying repickling." )
+                        self.createBinaryFile()
+                        f.close()
+                        with open(self.pcl_meta.pathname, "rb") as f:
+                            self.expResultList = serializer.load(f, encoding="latin1")
                     t1 = time.time()-t0
                     logger.info( f"Loaded database from {self.pcl_meta.pathname} in {t1:.1f} secs." )
                     self.databaseParticles = None
@@ -613,8 +625,11 @@ class SubDatabase(object):
             self.loadBinaryFile(lastm_only=True)
             # logger.error( "needs update?" )
             return(self.pcl_meta.needsUpdate(self.txt_meta))
-        except(IOError, DatabaseNotFoundException, TypeError, ValueError):
+        except(IOError, DatabaseNotFoundException, TypeError, ValueError,
+               UnpicklingError, SModelSError):
             # if we encounter a problem, we rebuild the database.
+            # loadBinaryFile() wraps a bad pickle into an SModelSError, so
+            # catching UnpicklingError alone would not be enough
             return True
 
     def createBinaryFile(self, filename : Union[None,PathType] = None ):
@@ -887,8 +902,8 @@ class SubDatabase(object):
 
         path = tmp + '/'
         if not os.path.exists(path):
-            logger.error(f'{path} is no valid path!')
-            raise DatabaseNotFoundException("Database not found")
+            # logger.error(f'{path} is no valid path!')
+            raise DatabaseNotFoundException( f"Database not found at {path}" )
         m = Meta(path)
         self.source = "txt"
         return (path, path + m.getPickleFileName())
@@ -949,6 +964,17 @@ class SubDatabase(object):
             logger.debug("databaseParticles not found. Using default state.")
             from smodels.experiment.defaultFinalStates import finalStates
             self.databaseParticles = finalStates
+
+        # Check for redundant definitions in databaseParticles:
+        if self.databaseParticles is not None:
+            duplicates = self.databaseParticles.getDuplicates()
+            if duplicates:
+                msg = f"Duplicate particle definitions found in database particles ({self.databaseParticles.label}): "
+                dupStr = [f"{p1} = {p2}" for (p1, p2) in duplicates]
+                msg += ",  ".join(dupStr)
+                logger.error(msg)
+                # raise SModelSError(msg)
+
 
     def _getParticles(self, particlesFile: str = 'databaseParticles.py'):
         """
@@ -1063,7 +1089,8 @@ class SubDatabase(object):
     def setActiveExpResults(self, analysisIDs: Union[str, List[str]]=['all'],
             datasetIDs: List[str]=['all'], txnames: Union[str, List[str]]=['all'],
             dataTypes: List[str]=['all'], useNonValidated: bool=False,
-            onlyWithExpected: bool=False):
+            onlyWithExpected: bool=False,
+            keepEmptyDatasets: bool=True):
         """
         Filter the experimental results and store them in activeResults.
 
@@ -1082,6 +1109,8 @@ class SubDatabase(object):
                                 will not be included
         :param onlyWithExpected: Return only those results that have evaluationType values
                  also. Note that this is trivially fulfilled for all efficiency maps.
+        :param keepEmptyDatasets: If False, drop datasets (and analyses) that end up
+                 containing no txnames after filtering.
         :returns: list of ExpResult objects or the ExpResult object if the list
                   contains only one result
 
@@ -1089,12 +1118,13 @@ class SubDatabase(object):
 
         self._activeResults = self.getExpResults(analysisIDs, datasetIDs, txnames,
                                                 dataTypes, useNonValidated,
-                                                onlyWithExpected)
+                                                onlyWithExpected, keepEmptyDatasets)
 
     def getExpResults(self, analysisIDs: Union[str, List[str]]=['all'],
             datasetIDs: List[str]=['all'], txnames: Union[str, List[str]]=['all'],
             dataTypes: List[str]=['all'], useNonValidated: bool=False,
-            onlyWithExpected: bool=False) -> List[ExpResult]:
+            onlyWithExpected: bool=False,
+            keepEmptyDatasets: bool=True) -> List[ExpResult]:
         """
         Returns a list of ExpResult objects.
 
@@ -1122,6 +1152,8 @@ class SubDatabase(object):
                                 will not be included
         :param onlyWithExpected: Return only those results that have evaluationType values
                  also. Note that this is trivially fulfilled for all efficiency maps.
+        :param keepEmptyDatasets: If False, drop datasets (and analyses) that end up
+                 containing no txnames after filtering.
         :returns: list of ExpResult objects or the ExpResult object if the list
                   contains only one result
 
@@ -1226,12 +1258,14 @@ class SubDatabase(object):
                 # Skip data set not containing any of the required txnames:
                 if not newDataSet.txnameList or newDataSet.txnameList == []:
                     logger.debug ( f"dataset {newDataSet.dataInfo.dataId} has no txnames" )
-                    # continue
+                    if not keepEmptyDatasets:
+                        continue
                 newExpResult.datasets.append(newDataSet)
             # Skip analysis not containing any of the required txnames:
             if not newExpResult.getTxNames():
                 logger.debug ( f"{newExpResult.globalInfo.id} has no txnames" )
-                # continue
+                if not keepEmptyDatasets:
+                    continue
             expResultList.append(newExpResult)
         return expResultList
 

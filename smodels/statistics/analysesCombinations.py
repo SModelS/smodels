@@ -17,11 +17,12 @@ from smodels.base.smodelsLogging import logger
 from smodels.statistics.basicStats import CLsfromNLL, determineBrentBracket, \
      findRoot, exponentiateNLL
 import scipy.optimize as optimize
+from scipy.special import logsumexp
 from smodels.statistics.exceptions import SModelSStatisticsError as SModelSError
 from typing import Text, Tuple, Callable, Union, Dict, Optional
 from smodels.tools.caching import roundCache, lru_cache
-from smodels.statistics.basicStats import observed, NllEvalType
-from smodels.matching.theoryPrediction import mu_digits
+from smodels.statistics.basicStats import observed, aposteriori, NllEvalType
+from smodels.tools.caching import mu_digits
 
 class AnaCombLikelihoodComputer(object):
     """Computer that combines likelihoods from multiple theory predictions
@@ -45,6 +46,7 @@ class AnaCombLikelihoodComputer(object):
         self.name = "anaComb"
         self.dataType = "analysesComb"
         self.allowNegativeSignals = False
+        self.statsModelName = None # we do not define a statistical model name for analysis combination
 
     @roundCache(argname='mu',argpos=1,digits=mu_digits)
     def nll(
@@ -220,7 +222,7 @@ class AnaCombLikelihoodComputer(object):
                 nSigma = nSigma )
 
         a, b = determineBrentBracket(mu_hat, sigma_mu, clsRoot,
-                                     allowNegative = allowNegativeSignals )
+                allowNegative = allowNegativeSignals, label=f"AC:{self.name}" )
         mu_lim = findRoot(clsRoot, a, b, rtol=1e-03, xtol=1e-06 )
         return mu_lim
 
@@ -232,7 +234,7 @@ class AnaCombLikelihoodComputer(object):
 
 
     def getCLsRootFunc(self, evaluationType : NllEvalType=observed,
-			              allowNegativeSignals : bool = False, nSigma : int = 0 ) \
+                          allowNegativeSignals : bool = False, nSigma : int = 0 ) \
             -> Tuple[float, float, Callable]:
         """
         Obtain the function "CLs-alpha[0.05]" whose root defines the upper limit,
@@ -244,17 +246,21 @@ class AnaCombLikelihoodComputer(object):
         fmh = self.nll_min( evaluationType=evaluationType,
                          allowNegativeSignals=allowNegativeSignals )
         mu_hat, sigma_mu = fmh["muhat"], fmh["sigma_mu"]
-        mu_hat = mu_hat if mu_hat is not None else 0.0
-        nll0 = self.nll(mu_hat, evaluationType=evaluationType,
-                        asimov=None )
-        # a posteriori evaluationType is needed here
-        # mu_hat is mu_hat for signal_rel
-        fmh = self.nll_min(evaluationType=evaluationType,
-                        allowNegativeSignals=allowNegativeSignals,
-                        asimov = 0. )
-        nll0A = fmh["nll_min"]
+        ## as in the NN interface, the Asimov data are generated for mu=0,
+        ## so nll_minA is simply the Asimov nll at mu=0
+        nll0A = self.nll( mu=0., evaluationType=evaluationType, asimov=0. )
 
-        # logger.error ( f"COMB nll0A {nll0A:.3f} mu_hatA {mu_hatA:.3f}" )
+        if evaluationType == aposteriori:
+            ## as in the NN interface, use the Asimov nll also for the data,
+            ## i.e. qmu is identically zero
+            mu_hat = 0.
+            nll0 = nll0A
+        else:
+            mu_hat = mu_hat if mu_hat is not None else 0.0
+            nll0 = self.nll(mu_hat, evaluationType=evaluationType,
+                            asimov=None )
+
+        # logger.error ( f"COMB nll0A {nll0A:.3f}" )
         # return 1.
 
         def clsRoot(mu: float, return_type: Text = "CLs-alpha") -> float:
@@ -262,10 +268,10 @@ class AnaCombLikelihoodComputer(object):
             # at + infinity it should -.05
             # Make sure to always compute the correct llhd value (from theoryPrediction)
             # and not used the cached value (which is constant for mu~=1 an mu~=0)
-            nll = self.nll (mu,
-                    evaluationType=evaluationType, asimov = None)
             nllA = self.nll ( mu, evaluationType=evaluationType,
                               asimov = 0. )
+            nll = nllA if evaluationType == aposteriori else \
+                  self.nll (mu, evaluationType=evaluationType, asimov = None)
 
             if nll is None or nllA is None:
                 return None
@@ -278,7 +284,7 @@ class AnaCombLikelihoodComputer(object):
     @roundCache(argname='mu',argpos=1,digits=mu_digits)
     def CLs( self, mu : float = 1., evaluationType : NllEvalType=observed,
              return_type: Text = "CLs", nSigma : int = 0,
-             pmSigma : int = 0 ) -> float:
+             nnSigma : int = 0 ) -> float:
         """
         Compute the exclusion confidence level of the model
 
@@ -289,8 +295,12 @@ class AnaCombLikelihoodComputer(object):
                         alpha-CLs: returns 0.05 - CLs \
                         1-CLs: returns 1-CLs value \
                         CLs: returns CLs value
+        :param nnSigma: uncertainty of the NN model prediction. This is
+                        exclusively the NN model error, not any other
+                        statistical or systematic error. The combiner does
+                        not support it, so it must be zero.
         """
-        assert pmSigma == 0, f"pmSigma {pmSigma} not supported by combiner"
+        assert nnSigma == 0, f"nnSigma {nnSigma} not supported by combiner"
         assert return_type in ["CLs-alpha", "alpha-CLs", "1-CLs", "CLs"], \
             f"Unknown return type: {return_type}."
         _, _, clsRoot = self.getCLsRootFunc(evaluationType=evaluationType,
@@ -298,8 +308,10 @@ class AnaCombLikelihoodComputer(object):
 
         return float(clsRoot(mu, return_type=return_type))
 
-    def getLlhds( self, muvals : list, evaluationType : NllEvalType=observed,
-			            normalize : bool = True) -> dict:
+    def getLlhds(self, muvals : list ,
+            evaluationType : NllEvalType = observed,
+            normalize : bool = True,
+            return_nlls : bool = False ) -> tuple:
         """
         Compute the likelihoods for the individual analyses and the combined
         likelihood.
@@ -309,28 +321,55 @@ class AnaCombLikelihoodComputer(object):
         :param muvals: List with values for the signal strenth for which the
         likelihoods must be evaluated.
         :param evaluationType: one of: observed, apriori, aposteriori
-        :param normalize: If True normalizes the likelihood by its integral
-        over muvals.
-        """
+        :param normalize: If True the likelihoods are normalized such that
+        they sum up to one over muvals. The normalization is performed by
+        getNLLs in log space; no further normalization is done here.
+        :param return_nlls: If True, return the nlls alongside the likelihoods.
 
-        llhds = {}
-        llhds['combined'] = np.array(\
-            [exponentiateNLL(self.nll(mu,evaluationType=evaluationType)) for mu in muvals])
-        tpreds = self.theoryPredictions
-        for t in tpreds:
-            Id = t.analysisId()
-            t.computeStatistics( evaluationType = evaluationType )
-            l = np.array(\
-                [exponentiateNLL(t.nll(mu,evaluationType=evaluationType)) for mu in muvals])
-            llhds[Id]=l
+        :returns: dictionary of likelihoods, or tuple of dictionary of
+        likelihoods and dictionary of nlls if return_nlls is True
+        """
+        nlls = self.getNLLs(muvals, evaluationType, normalize=normalize)
+        llhds = {anaID: np.exp(-nll) for anaID, nll in nlls.items()}
+        if return_nlls:
+            return llhds, nlls
+        return llhds
+
+    def getNLLs(self, muvals : list ,
+            evaluationType : NllEvalType = observed,
+            normalize : bool = False ) -> dict:
+        """
+        Compute the nlls for the individual analyses and the combined
+        nlls.
+        Returns a dictionary with the analysis IDs as keys and the
+        nll values as values.
+
+        :param muvals: List with values for the signal strenth for which the
+        likelihoods must be evaluated.
+        :param evaluationType: one of: observed, apriori, aposteriori
+        :param normalize: If True, shift the nlls by a constant such that the
+        corresponding likelihoods, exp(-nll), sum up to one over muvals. The
+        shift is computed in log space using the log-sum-exp trick, which
+        keeps the calculation stable also for large nll values. NaN entries
+        are ignored in the normalization and remain NaN.
+        :returns: dictionary of nlls
+        """
+        nlls = {}
+        nlls['combined'] = np.array([self.nll(mu, \
+                evaluationType=evaluationType) for mu in muvals], dtype=float)
+
+        for tp in self.theoryPredictions:
+            tp.computeStatistics(evaluationType=evaluationType)
+            nlls[tp.analysisId()] = np.array([tp.nll(mu, \
+                evaluationType=evaluationType) for mu in muvals], dtype=float )
 
         if normalize:
-            # Compute delta mu
-            dmuvals = np.diff(muvals)
-            dmuvals = np.append(dmuvals,dmuvals[-1])
-            for Id,l in llhds.items():
-                # Compute norm (integral over mu)
-                norm = np.sum(l*dmuvals)
-                llhds[Id] = l/norm
-
-        return llhds
+            for anaID, nll in nlls.items():
+                valid = np.isfinite(nll)
+                if not np.any(valid):
+                    continue
+                # log(sum_i exp(-nll_i)). Adding this constant to every nll
+                # makes sum_i exp(-nll_i) == 1. Using logsumexp avoids the
+                # overflow/underflow of a plain log(sum(exp(...))).
+                nlls[anaID] = nll + logsumexp(-nll[valid])
+        return nlls

@@ -14,7 +14,7 @@ sys.path.insert(0, "../")
 import unittest
 
 # from smodels.tools import statistics
-from smodels.statistics.simplifiedLikelihoods import SLUpperLimitComputer, SLLikelihoodComputer, SLData
+from smodels.statistics.simplifiedLikelihoods import SLUpperLimitComputer, SLData
 from smodels.statistics.truncatedGaussians import TruncatedGaussians
 from smodels.matching.theoryPrediction import theoryPredictionsFor
 from smodels.share.models.mssm import BSMList
@@ -34,9 +34,9 @@ class StatisticsTest(unittest.TestCase):
         nsig = 1.0
         nobs, nbg = 100, 100.0
         m = SLData(nobs, nbg, 0.001, None, nsig, deltas_rel=0.0)
-        ulcomp = SLUpperLimitComputer()
-        ulobs = ulcomp.getUpperLimitOnMu(m)
-        ulexp = ulcomp.getUpperLimitOnMu(m, evaluationType=apriori)
+        ulcomp = SLUpperLimitComputer(m)
+        ulobs = ulcomp.getUpperLimitOnMu()
+        ulexp = ulcomp.getUpperLimitOnMu(evaluationType=apriori)
         print("ulobs", ulobs)
         print("ulexp", ulexp)
         f = open("llhds.csv", "wt")
@@ -46,12 +46,12 @@ class StatisticsTest(unittest.TestCase):
             print()
             print("nsig=", nsig)
             m = SLData(nobs, nbg, 0.001, None, nsig, deltas_rel=0.0)
-            llhdcomp = SLLikelihoodComputer(m)
+            llhdcomp = SLUpperLimitComputer(m)
             llhddir = math.exp ( - llhdcomp.nll(nsig) )
             chi2dir = llhdcomp.chi2()
             print("llhd direct", llhddir, chi2dir)
             computer = TruncatedGaussians ( ulobs, ulexp, nsig )
-            ret = math.exp ( - computer.nll ( mu=1.) )
+            ret = math.exp ( - computer.nll ( mu=1.0 ) )
             llhdlim,_,_ = ret["llhd"], ret["muhat"], ret["sigma_mu"]
             chi2lim = computer.chi2 ( llhdlim )
             print("llhd from limits", llhdlim, chi2lim)
@@ -67,7 +67,7 @@ class StatisticsTest(unittest.TestCase):
         nsig = 3.0
         nobs, nbg = 35, 30
         m = SLData(nobs, nbg, 0.001, None, nsig )
-        ulcomp = SLUpperLimitComputer( SLLikelihoodComputer(m) )
+        ulcomp = SLUpperLimitComputer( m )
         ulobs = ulcomp.getUpperLimitOnMu()
         ulexp = ulcomp.getUpperLimitOnMu( evaluationType=apriori )
         computer = TruncatedGaussians ( ulobs, ulexp, corr = 0. )
@@ -111,7 +111,7 @@ class StatisticsTest(unittest.TestCase):
         for nsig in [0, 3, 5]:
             for x in [0.0, 0.6]:
                 computer = TruncatedGaussians ( 8.52, 6.18, corr = x )
-                llhdlim = math.exp ( - computer.nll ( nsig, False ) )
+                llhdlim = math.exp ( - computer.nll ( mu =nsig, allowNegativeSignals=False ) )
                 ret = computer.nll_min ( )
                 muhat, sigma_mu = ret["muhat"], ret["sigma_mu"]
                 c = comparisons[x][nsig]
@@ -122,17 +122,17 @@ class StatisticsTest(unittest.TestCase):
         nsig = 35.0
         nobs, nbg = 110, 100.0
         m = SLData(nobs, nbg, 0.001, None, nsig, deltas_rel=0.0, lumi = 1.)
-        ulcomp = SLUpperLimitComputer( SLLikelihoodComputer(m) )
+        ulcomp = SLUpperLimitComputer( m )
         ulexpmu = ulcomp.getUpperLimitOnMu( evaluationType=apriori )
         # ulexpmu should roughly equal sqrt(100)*2 / 35. = 0.57
         self.assertAlmostEqual ( ulexpmu, 0.59716846, 3 )
         ulobsmu = ulcomp.getUpperLimitOnMu()
         # ulobsmu should roughly equal sqrt(100*2 / 35. + ( 110 -100 ) / 35. = 85
         self.assertAlmostEqual ( ulobsmu, 0.834560746, 3 )
-        llhdcomp = SLLikelihoodComputer(m)
-        llhddir = math.exp ( - llhdcomp.nll(mu=1.) )
+        llhdcomp = SLUpperLimitComputer(m)
+        llhddir = math.exp ( - llhdcomp.nll(mu=1.0) )
         computer = TruncatedGaussians ( ulobsmu, ulexpmu )
-        llhdlim = math.exp ( - computer.nll ( mu=1. ) )
+        llhdlim = math.exp ( - computer.nll ( mu=1.0 ) )
         ret = computer.nll_min ( )
         # muhat should roughly sit at ulobsmu - ulexpmu = 0.237
         self.assertAlmostEqual ( ret["muhat"], 0.23311, 3 )
@@ -158,7 +158,7 @@ class StatisticsTest(unittest.TestCase):
 
     def testUpperLimit(self):
         m = SLData(100.0, 100.0, 0.001, None, 1.0, deltas_rel=0.0)
-        comp = SLUpperLimitComputer( SLLikelihoodComputer(m) )
+        comp = SLUpperLimitComputer( m )
         re = comp.getUpperLimitOnMu()
         self.assertAlmostEqual(re/(1.06*20.), 1., 1)
 
@@ -226,16 +226,16 @@ class StatisticsTest(unittest.TestCase):
         self.assertAlmostEqual(nllE,29.17639764242797,6)
         nsig = (pred_signal_strength * expRes.globalInfo.lumi).asNumber()
         m = SLData(4, 2.2, 1.1**2, None, nsignal=nsig, deltas_rel=0.2)
-        computer = SLLikelihoodComputer(m)
-        dll =computer.nll(mu=1.)
+        computer = SLUpperLimitComputer(m)
+        dll =computer.nll(mu=1.0)
         self.assertAlmostEqual(dll, 25.091652032938583, places=2)
 
     def testZeroLikelihood(self):
         """A test to check if a llhd of 0 is being tolerated"""
         nsig = 2
         m = SLData(1e20, 2.2, 1.1**2, None, nsignal=nsig, deltas_rel=0.2)
-        computer = SLLikelihoodComputer(m)
-        nll = computer.nll(mu=1.)
+        computer = SLUpperLimitComputer(m)
+        nll = computer.nll(mu=1.0)
         true_nll = 2.2430540749864315e+21
         self.assertAlmostEqual( nll, true_nll, delta = true_nll*1e-5 )
         dchi2 = computer.chi2( )
@@ -773,7 +773,7 @@ class StatisticsTest(unittest.TestCase):
             nb = d["nb"]
             deltab = d["deltab"]
             m = SLData(nobs, nb, deltab**2, deltas_rel=0.2, nsignal = nsig )
-            computer = SLLikelihoodComputer(m)
+            computer = SLUpperLimitComputer(m)
 
             # likelihood as computed by statistics module:
             likelihood_actual = math.exp ( - computer.nll(mu=1. ) )

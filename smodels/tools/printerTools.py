@@ -28,7 +28,9 @@ def printScanSummary(outputDict: dict, outputFile: str):
     # Check available types of printer:
     printerTypes = ['slha', 'python', 'summary']
     # All outputs should have the same format
-    out = list(outputDict.values())[0]
+    out = {}
+    if len ( outputDict ) > 0:
+        out = list(outputDict.values())[0]
     if all([(ptype not in out) for ptype in printerTypes]):
         header = f"#In order to build the summary, one of the following types of printer must be available:\n {str(printerTypes)} \n"
         with open(outputFile, 'w') as f:

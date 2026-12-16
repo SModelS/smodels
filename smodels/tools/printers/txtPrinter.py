@@ -390,10 +390,6 @@ class TxTPrinter(BasicPrinter):
                     self._formatNumber(chi2sm, 4) + "\n"
 
             if hasattr(self, "printextendedresults") and self.printextendedresults:
-                if theoryPrediction.mass:
-                    for ibr, br in enumerate(theoryPrediction.mass):
-                        output += "Masses in branch %i: " % ibr + \
-                            str(br) + "\n"
                 IDList = list(
                     set([sms.smsID for sms in theoryPrediction.smsList]))
                 if IDList:

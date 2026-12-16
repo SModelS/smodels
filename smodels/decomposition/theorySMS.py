@@ -37,7 +37,7 @@ class TheorySMS(GenericSMS):
         # List of SMS topologies which could have generated self (such as during compression)
         self._ancestors: List["TheorySMS"] = [self]
         self._allAncestors: Optional[List["TheorySMS"]] = None  # Cache for all ancestors of self (including self)
-        self.smsID: int = 0  # SMS identifier
+        self.smsID: Union[int,None] = None  # SMS identifier
         # Type of analyses which have SMS matching self:
         self.coveredBy: set = set()
         # Type of analyses which have SMS matching self and for
@@ -180,12 +180,13 @@ class TheorySMS(GenericSMS):
         newSMS.maxWeight = self.maxWeight
         newSMS.prodXSec = self.prodXSec
         newSMS.decayBRs = self.decayBRs
+        newSMS._allAncestors = [self]
         if hasattr(self,'weightList'):
             newSMS.weightList = self.weightList.copy()
         if self._ancestors is not None:
-            newSMS._ancestors = self._ancestors[:]
+            newSMS._ancestors += self._ancestors[:]
         if self._allAncestors is not None:
-            newSMS._allAncestors = self._allAncestors[:]
+            newSMS._allAncestors += self._allAncestors[:]
         newSMS._sorted = self._sorted
         newSMS.smsID = self.smsID
         newSMS.coveredBy = set(list(self.coveredBy)[:])
