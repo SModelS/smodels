@@ -1,4 +1,5 @@
 *.pyc
+move.sh
 *.swp
 *.out
 build/
