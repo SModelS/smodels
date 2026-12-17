@@ -56,9 +56,9 @@ New in Version 3.3.0:
 
      * updated NN models for ATLAS-SUSY-2019-09, ATLAS-SUSY-2019-08, ATLAS-SUSY-2018-04, ATLAS-SUSY-2018-32
      * changed to NN model with signal uncertainties for ATLAS-SUSY-2018-16
-  * |Database| update: new |ULrs| and |EMrs| for VLQ topologies (new |txnames| TBB*, TTT*, TXX*, TYY*) from recast in `arXiv:2609.00127 <https://arxiv.org/abs/2609.00127>`_ for ATLAS-SUSY-2016-07, ATLAS-SUSY-2016-14, ATLAS-SUSY-2018-09, ATLAS-SUSY-2018-10, ATLAS-SUSY-2018-22, ATLAS-SUSY-2018-31, CMS-SUS-16-033, CMS-SUS-19-006, CMS-EXO-19-002 and CMS-TOP-18-003 (CMS-EXO-19-002 and CMS-TOP-18-003 are new analyses in v3.3.0)
-    - **WARNING:** for scenarios with vector-like quarks (TTT*,TXX*,...)
-    consider using the "nonaggregated" database in addition to "official" 
+  * |Database| update: new |ULrs| and |EMrs| for vector-like quark (VLQ) topologies (new |txnames| TBB*, TTT*, TXX*, TYY*) from recast in `arXiv:2609.00127 <https://arxiv.org/abs/2609.00127>`_ for ATLAS-SUSY-2016-07, ATLAS-SUSY-2016-14, ATLAS-SUSY-2018-09, ATLAS-SUSY-2018-10, ATLAS-SUSY-2018-22, ATLAS-SUSY-2018-31, CMS-SUS-16-033, CMS-SUS-19-006, CMS-EXO-19-002 and CMS-TOP-18-003 (CMS-EXO-19-002 and CMS-TOP-18-003 are new analyses in v3.3.0).
+    -  **NOTE:** for scenarios with VLQs, it is recommended to
+    use the "nonaggregated" database add-on addition to "official"
 
 **Changes that do not affect the end user:**
 
