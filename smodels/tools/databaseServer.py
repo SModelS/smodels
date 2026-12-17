@@ -10,6 +10,7 @@
 
 from smodels.experiment.databaseObj import Database
 from smodels.base.physicsUnits import GeV
+import ast
 import socket
 import atexit
 import time
@@ -140,7 +141,8 @@ class DatabaseServer:
         dType = ":". join ( tokens[2:-2] )
 
         txname = tokens[-2]
-        massv = eval(tokens[-1])
+        # massv = eval(tokens[-1])
+        massv = ast.literal_eval(tokens[-1])
         massvunits = copy.deepcopy ( massv )
         for ien,mass in enumerate(massvunits):
             massvunits[ien]=mass*GeV
