@@ -365,6 +365,25 @@ class SimpleUpperLimitComputer:
                     )
         return ul
 
+    def getUpperLimitOnMu(self, evaluationType  : NllEvalType = observed, 
+                          nSigma : int  =0, **kwargs) -> Union[None,float]:
+        """
+        Get the upper limit on mu, using the UL map.
+        The upper limit is simply 1/r-value.
+
+        :param evaluationType: one of: observed, apriori, aposteriori
+        :param nSigma: the upper limit for central value (0), + 1 sigma, - 1 sigma, etc. For error bands.
+        :return: upper limit on mu (float)
+        """
+
+        r = self.getRValue(evaluationType=evaluationType, 
+                           nSigma=nSigma, **kwargs)
+
+        if r is None or r == 0.0:
+            return None
+        else:
+            return 1/r
+        
     def getRValue(self, evaluationType : NllEvalType = observed,
                   nSigma : int = 0, **kwargs ) -> Union[float,None]:
         """
