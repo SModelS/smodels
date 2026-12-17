@@ -381,6 +381,7 @@ class SpeyRetriever:
             raise
         xsec = data.totalYield / dataset.globalInfo.lumi
         facade = SpeyModelFacade ( speyModel, "roofit", data.rootFileName, xsec )
+        facade.regionSet = regionSet
         # Keep the temporary ROOT file alive for as long as the model is used.
         facade.roofitData = data
         return facade

@@ -658,12 +658,17 @@ class StatsComputer:
               asimov : Union[None,float] = None, **kwargs  ) -> Union[None,float]:
         """ simple frontend to individual computers """
         msm = self.getMostSensitiveModel()
-        self.transform ( evaluationType )
         kwargs.update ( { "evaluationType": evaluationType, "asimov": asimov } )
         # kwargs = { "evaluationType": evaluationType, "asimov": asimov }
         if msm is None:
             return None
-        ret = msm.nll ( mu, **kwargs)
+        self.transform ( evaluationType )
+        try:
+            ret = msm.nll ( mu, **kwargs)
+        finally:
+            ## never leave the (SL) sub computers with transformed data
+            if evaluationType != observed:
+                self.transform ( observed )
         return ret
 
     def nllsm( self, evaluationType : NllEvalType = observed,
@@ -755,10 +760,16 @@ class StatsComputer:
             else:
                 return float("nan")
         self.transform ( evaluationType )
-
-        ret = msm.nll_min (
-            evaluationType = evaluationType,
-            allowNegativeSignals = msm.allowNegativeSignals, **kwargs )
+        try:
+            ret = msm.nll_min (
+                evaluationType = evaluationType,
+                allowNegativeSignals = msm.allowNegativeSignals, **kwargs )
+        finally:
+            ## never leave the (SL) sub computers with transformed data,
+            ## e.g. the observed CLs root function and the asimov
+            ## computers are built from the current model
+            if evaluationType != observed:
+                self.transform ( observed )
         if not return_dict and ret is not None:
             return ret["nll_min"]
         else:

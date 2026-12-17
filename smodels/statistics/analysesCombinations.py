@@ -252,7 +252,7 @@ class AnaCombLikelihoodComputer(object):
 
         if evaluationType == aposteriori:
             ## as in the NN interface, use the Asimov nll also for the data,
-            ## i.e. qmu is identically zero
+            ## i.e. qmu = qmuA (the median expected test statistic)
             mu_hat = 0.
             nll0 = nll0A
         else:

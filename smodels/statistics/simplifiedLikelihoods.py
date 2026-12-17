@@ -345,12 +345,14 @@ class SLUpperLimitComputer:
         self.model = copy.deepcopy ( self.origModel )
         if evaluationType == observed:
             return
-        self.model.observed = self.model.backgrounds
         if evaluationType == apriori:
+            self.model.observed = self.model.backgrounds
             return
         if not evaluationType == aposteriori:
             logger.error ( f"dont know the evaluationType value {evaluationType}" )
             sys.exit(-1)
+        ## theta_hat has to be profiled on the *observed* data
+        ## (background-only fit), before replacing the observations
         thetahat, _ = self.findThetaHat(0.)
         if type(self.model.backgrounds) in [float, np.float64,
                 np.float32, int, np.int64, np.int32]:
@@ -1049,7 +1051,7 @@ class SLUpperLimitComputer:
 
         if evaluationType == aposteriori:
             ## as in the NN interface, use the Asimov nll also for the data,
-            ## i.e. qmu is identically zero
+            ## i.e. qmu = qmuA (the median expected test statistic)
             mu_hat = 0.
             nll0 = nll0A
         else:
