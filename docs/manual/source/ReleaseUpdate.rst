@@ -57,7 +57,7 @@ New in Version 3.3.0:
      * Changed to NN model with signal uncertainties for ATLAS-SUSY-2018-16
   * |Database| update: new |UL| and |EM| results for vector-like quark (VLQ) topologies (new |txnames| TBB*, TTT*, TXX*, TYY*) from recast in `arXiv:2609.00127 <https://arxiv.org/abs/2609.00127>`_ for ATLAS-SUSY-2016-07, ATLAS-SUSY-2016-14, ATLAS-SUSY-2018-09, ATLAS-SUSY-2018-10, ATLAS-SUSY-2018-22, ATLAS-SUSY-2018-31, CMS-SUS-16-033, CMS-SUS-19-006, CMS-EXO-19-002 and CMS-TOP-18-003 (CMS-EXO-19-002 and CMS-TOP-18-003 are new analyses in v3.3.0)
     -  **NOTE:** for scenarios with VLQs, it is recommended to
-    use the "nonaggregated" database add-on addition to "official"
+    use the "nonaggregated" database add-on in addition to "official"
 
 **Changes that do not affect the end user:**
 
