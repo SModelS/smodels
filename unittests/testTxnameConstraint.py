@@ -103,7 +103,7 @@ class TestTxnameConstraint(unittest.TestCase):
             self.assertEqual(edges,smsDict[smsLabel]['edges'])
 
 
-    def test_macthing(self):
+    def test_matching(self):
 
         slhafile = './testFiles/slha/lightEWinos.slha'
         model = Model(BSMparticles=BSMList, SMparticles=SMList)

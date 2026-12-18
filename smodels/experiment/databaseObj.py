@@ -580,11 +580,15 @@ class SubDatabase(object):
                     try:
                         self.expResultList = serializer.load(f, encoding="latin1")
                     except UnpicklingError as e:
+                        if self.source in ["http", "ftp", "pcl"] or \
+                                self.force_load == "pcl":
+                            raise SModelSError ( f"could not unpickle {self.pcl_meta.pathname} ({e}), and it cannot be rebuilt from a text database." )
                         logger.warning("Unpickling error, trying repickling." )
+                        ## createBinaryFile reloads the text database into
+                        ## self.expResultList and self.databaseParticles,
+                        ## so there is no need to read the new pickle back
                         self.createBinaryFile()
-                        f.close()
-                        with open(self.pcl_meta.pathname, "rb") as f:
-                            self.expResultList = serializer.load(f, encoding="latin1")
+                        return self
                     t1 = time.time()-t0
                     logger.info( f"Loaded database from {self.pcl_meta.pathname} in {t1:.1f} secs." )
                     self.databaseParticles = None

@@ -48,14 +48,17 @@ New in Version 3.3.0:
   * Phasing out `getLlhds <statistics.html#statistics.analysesCombinations.AnaCombLikelihoodComputer.getLlhds>`_ in favor of `getNLLs <statistics.html#statistics.analysesCombinations.AnaCombLikelihoodComputer.getNLLs>`_
   * A "~" in :ref:`database paths <parameterFilePath>` now expands to $HOME
   * NNAdapter now imported from `hep_olll <https://pypi.org/project/hep-olll/>`_ (pypi)
+  * Theory predictions for combined SRs now list only the txnames, topologies and signal cross-section
+    entering the combination. This can lead to small changes in the output, but it does not impact
+    the r-value
 
 **Changes/additions to the database:**
 
   * Introduced model type ``full_pyhf`` in `statModels <DatabaseStructure.html#experimental-result-folder>`_
   * NN models in existing analyses:
 
-     * updated NN models for ATLAS-SUSY-2019-09, ATLAS-SUSY-2019-08, ATLAS-SUSY-2018-04, ATLAS-SUSY-2018-32
-     * changed to NN model with signal uncertainties for ATLAS-SUSY-2018-16
+     * Updated NN models for ATLAS-SUSY-2019-09, ATLAS-SUSY-2019-08, ATLAS-SUSY-2018-04, ATLAS-SUSY-2018-32
+     * Changed to NN model with signal uncertainties for ATLAS-SUSY-2018-16
   * |Database| update: new |ULrs| and |EMrs| for vector-like quark (VLQ) topologies (new |txnames| TBB*, TTT*, TXX*, TYY*) from recast in `arXiv:2609.00127 <https://arxiv.org/abs/2609.00127>`_ for ATLAS-SUSY-2016-07, ATLAS-SUSY-2016-14, ATLAS-SUSY-2018-09, ATLAS-SUSY-2018-10, ATLAS-SUSY-2018-22, ATLAS-SUSY-2018-31, CMS-SUS-16-033, CMS-SUS-19-006, CMS-EXO-19-002 and CMS-TOP-18-003 (CMS-EXO-19-002 and CMS-TOP-18-003 are new analyses in v3.3.0)
     -  **NOTE:** for scenarios with VLQs, it is recommended to
     use the "nonaggregated" database add-on addition to "official"
@@ -69,6 +72,12 @@ New in Version 3.3.0:
   * Started modelMeta to document provenance of stats models
   * Increased verbosity in `determineBrentBracket <statistics.html#statistics.basicStats.determineBrentBracket>`_
   * Small fix in `pyhfInterface.totalYieldsFromSignals <statistics.html#statistics.pyhfInterface.PyhfUpperLimitComputer.totalYieldsFromSignals>`_ debugging method
+  * Renamed the pmSigma argument to nnSigma in the `statistical interfaces <statistics.html#module-statistics>`_. nnSigma explicitly denotes the uncertainty from the NN model only, not any other statistical or systematic uncertainty
+  * Small build fix for :ref:`resummino <xsecResummino>` adapter if gsl is in non-standard path
+  * mu=1e9 added to list of values tried out when bracketing UL
+  * Phasing out `getLlhds <statistics.html#statistics.analysesCombinations.AnaCombLikelihoodComputer.getLlhds>`_ in favor of `getNLLs <statistics.html#statistics.analysesCombinations.AnaCombLikelihoodComputer.getNLLs>`_
+  * Fixed potential double counting of topologies for overlapping txnames in EM results
+
 
 New in Version 3.2.1:
 ^^^^^^^^^^^^^^^^^^^^^

@@ -315,7 +315,7 @@ class SLUpperLimitComputer:
 
     debug_mode = False
 
-    def __init__( self, 
+    def __init__( self,
             data : SLData, cl: float = 0.95):
 
         """
@@ -345,12 +345,14 @@ class SLUpperLimitComputer:
         self.model = copy.deepcopy ( self.origModel )
         if evaluationType == observed:
             return
-        self.model.observed = self.model.backgrounds
         if evaluationType == apriori:
+            self.model.observed = self.model.backgrounds
             return
         if not evaluationType == aposteriori:
             logger.error ( f"dont know the evaluationType value {evaluationType}" )
             sys.exit(-1)
+        ## theta_hat has to be profiled on the *observed* data
+        ## (background-only fit), before replacing the observations
         thetahat, _ = self.findThetaHat(0.)
         if type(self.model.backgrounds) in [float, np.float64,
                 np.float32, int, np.int64, np.int32]:
@@ -769,10 +771,10 @@ class SLUpperLimitComputer:
         ini = self.getThetaHat(
             model.observed, model.backgrounds, mu, model.covariance, 0)
         self.cov_tot = model.V
-        
-        
+
+
         self.weight = model.weight # np.linalg.inv(self.cov_tot)
-        
+
         ## to catch slogdet warnings on Mac, numpy 2.3.2
         ## added by WW&SK, 14/08/2025
         with warnings.catch_warnings():
@@ -794,8 +796,8 @@ class SLUpperLimitComputer:
             logdet = np.linalg.slogdet(self.cov_tot)
 
         self.logcoeff = -model.n / 2 * np.log(2 * np.pi) - 0.5 * logdet[1]
-        
-        
+
+
         self.ones = 1.0
         if type(model.observed) in [list, ndarray]:
             self.ones = np.ones(len(model.observed))
@@ -805,13 +807,13 @@ class SLUpperLimitComputer:
             import inspect
             if "disp" in inspect.signature(optimize.fmin_ncg).parameters:
                 args["disp"]=False
-            
+
             theta_hat,*_ = optimize.fmin_ncg(
                 self.nllOfTheta,
                 ini,
                 fprime=self.dNLLdTheta,
                 fhess=self.d2NLLdTheta2,
-                **args 
+                **args
             )
             # then always continue with TNC
             if type(model.observed) in [int, float]:
@@ -911,10 +913,10 @@ class SLUpperLimitComputer:
         given the relative signal strengths in each dataset (signal region).
 
         :param allowNegativeSignals: if true, then also allow for negative values
-        :param extended_output: if true, return also sigma_mu, 
+        :param extended_output: if true, return also sigma_mu,
         the estimate of the error of mu_hat,
          and nll_min, the nll at mu_hat
-        :returns: mu_hat, i.e. the maximum likelihood estimate of mu, if 
+        :returns: mu_hat, i.e. the maximum likelihood estimate of mu, if
         extended output is requested, it returns mu_hat, sigma_mu \
         -- the standard deviation around mu_hat, and llhd, the likelihood at mu_hat
         """
@@ -1001,7 +1003,7 @@ class SLUpperLimitComputer:
         if not np.isfinite(chi2):
             logger.error( f"chi2 is not a finite number! {chi2},{nll_},{minnll}")
         # Return the test statistic -2log(H0/H1)
-        return chi2    
+        return chi2
 
     def getTotalXSec ( self ) -> float:
         model = self.model
@@ -1049,7 +1051,7 @@ class SLUpperLimitComputer:
 
         if evaluationType == aposteriori:
             ## as in the NN interface, use the Asimov nll also for the data,
-            ## i.e. qmu is identically zero
+            ## i.e. qmu = qmuA (the median expected test statistic)
             mu_hat = 0.
             nll0 = nll0A
         else:
