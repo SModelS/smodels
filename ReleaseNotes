@@ -31,7 +31,7 @@ Changes/additions to the database:
     CMS-SUS-16-033, CMS-SUS-19-006, CMS-EXO-19-002 and CMS-TOP-18-003 
     (CMS-EXO-19-002 and CMS-TOP-18-003 are new analyses in v3.3.0)
     - **NOTE:** for scenarios with VLQs, it is recommended to
-    use the "nonaggregated" database add-on addition to "official"
+    use the "nonaggregated" database add-on in addition to "official"
 
 Changes that do not affect the end user:
   * First experimental support for roofit via spey
