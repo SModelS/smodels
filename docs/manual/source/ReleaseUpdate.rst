@@ -40,12 +40,8 @@ New in Version 3.3.0:
 **Changes in the code:**
 
   * Fixed a bug with prefit CLs and upper limit values for `NNs <statistics.html#module-statistics.nnInterface>`_
-  * Fixed the Asimov data treatment for `simplified likelihoods <statistics.html#module-statistics.simplifiedLikelihoods>`_ and :ref:`analyses combinations <analysesCombination>`, aligning their CLs and upper limits with the NN treatment. Asimov computers are now cached per evaluation type, ``nll_minA`` is the Asimov nll at mu=0, and the a posteriori convention uses ``mu_hat=0`` and ``nll=nllA``. Results for simplified-likelihood and analysis-combination CLs and upper limits may change slightly
+  * Fixed the Asimov data treatment for `simplified likelihoods <statistics.html#module-statistics.simplifiedLikelihoods>`_ and :ref:`analysis combinations <analysesCombination>`, aligning their CLs and upper limits with the NN treatment. Asimov computers are now cached per evaluation type, ``nll_minA`` is the Asimov nll at mu=0, and the a posteriori convention uses ``mu_hat=0`` and ``nll=nllA``. Results for simplified-likelihood and analysis-combination CLs and upper limits may change slightly
   * Fixed `database.getExpResults <experiment.html#experiment.databaseObj.Database.getExpResults>`_ ( ``txnames = [ ... ]`` ) filter, it got ignored in recent SModelS versions
-  * Renamed the pmSigma argument to nnSigma in the `statistical interfaces <statistics.html#module-statistics>`_. nnSigma explicitly denotes the uncertainty from the NN model only, not any other statistical or systematic uncertainty
-  * Small build fix for :ref:`resummino <xsecResummino>` adapter if gsl is in non-standard path
-  * mu=1e9 added to list of values tried out when bracketing upper limits
-  * Phasing out `getLlhds <statistics.html#statistics.analysesCombinations.AnaCombLikelihoodComputer.getLlhds>`_ in favor of `getNLLs <statistics.html#statistics.analysesCombinations.AnaCombLikelihoodComputer.getNLLs>`_
   * A "~" in :ref:`database paths <parameterFilePath>` now expands to $HOME
   * NNAdapter now imported from `hep_olll <https://pypi.org/project/hep-olll/>`_ (pypi)
   * Theory predictions for combined SRs now list only the txnames, topologies and signal cross-section
@@ -59,7 +55,7 @@ New in Version 3.3.0:
 
      * Updated NN models for ATLAS-SUSY-2019-09, ATLAS-SUSY-2019-08, ATLAS-SUSY-2018-04, ATLAS-SUSY-2018-32
      * Changed to NN model with signal uncertainties for ATLAS-SUSY-2018-16
-  * |Database| update: new |ULrs| and |EMrs| for vector-like quark (VLQ) topologies (new |txnames| TBB*, TTT*, TXX*, TYY*) from recast in `arXiv:2609.00127 <https://arxiv.org/abs/2609.00127>`_ for ATLAS-SUSY-2016-07, ATLAS-SUSY-2016-14, ATLAS-SUSY-2018-09, ATLAS-SUSY-2018-10, ATLAS-SUSY-2018-22, ATLAS-SUSY-2018-31, CMS-SUS-16-033, CMS-SUS-19-006, CMS-EXO-19-002 and CMS-TOP-18-003 (CMS-EXO-19-002 and CMS-TOP-18-003 are new analyses in v3.3.0)
+  * |Database| update: new |UL| and |EM| results for vector-like quark (VLQ) topologies (new |txnames| TBB*, TTT*, TXX*, TYY*) from recast in `arXiv:2609.00127 <https://arxiv.org/abs/2609.00127>`_ for ATLAS-SUSY-2016-07, ATLAS-SUSY-2016-14, ATLAS-SUSY-2018-09, ATLAS-SUSY-2018-10, ATLAS-SUSY-2018-22, ATLAS-SUSY-2018-31, CMS-SUS-16-033, CMS-SUS-19-006, CMS-EXO-19-002 and CMS-TOP-18-003 (CMS-EXO-19-002 and CMS-TOP-18-003 are new analyses in v3.3.0)
     -  **NOTE:** for scenarios with VLQs, it is recommended to
     use the "nonaggregated" database add-on addition to "official"
 
@@ -74,7 +70,7 @@ New in Version 3.3.0:
   * Small fix in `pyhfInterface.totalYieldsFromSignals <statistics.html#statistics.pyhfInterface.PyhfUpperLimitComputer.totalYieldsFromSignals>`_ debugging method
   * Renamed the pmSigma argument to nnSigma in the `statistical interfaces <statistics.html#module-statistics>`_. nnSigma explicitly denotes the uncertainty from the NN model only, not any other statistical or systematic uncertainty
   * Small build fix for :ref:`resummino <xsecResummino>` adapter if gsl is in non-standard path
-  * mu=1e9 added to list of values tried out when bracketing UL
+  * mu=1e9 added to list of values tried out when bracketing upper limits
   * Phasing out `getLlhds <statistics.html#statistics.analysesCombinations.AnaCombLikelihoodComputer.getLlhds>`_ in favor of `getNLLs <statistics.html#statistics.analysesCombinations.AnaCombLikelihoodComputer.getNLLs>`_
   * Fixed potential double counting of topologies for overlapping txnames in EM results
 
