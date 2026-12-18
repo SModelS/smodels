@@ -223,7 +223,9 @@ class StatisticsTest(unittest.TestCase):
         nll = prediction.nll()
         self.assertAlmostEqual(nll,25.091652032938583,6)
         nllE = prediction.nll(evaluationType = aposteriori )
-        self.assertAlmostEqual(nllE,29.17639764242797,6)
+        ## a posteriori theta_hat is fitted to the observed data (nobs=4, nb=2.2),
+        ## so this differs from the a priori value (29.17639764242797)
+        self.assertAlmostEqual(nllE,27.82950710627295,6)
         nsig = (pred_signal_strength * expRes.globalInfo.lumi).asNumber()
         m = SLData(4, 2.2, 1.1**2, None, nsignal=nsig, deltas_rel=0.2)
         computer = SLUpperLimitComputer(m)

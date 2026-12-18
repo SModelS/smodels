@@ -90,7 +90,7 @@ class CompRetriever:
         return computer
 
     @classmethod
-    def forTruncatedGaussian(cls, datasetPrediction: object, corr : float =0.6, 
+    def forTruncatedGaussian(cls, datasetPrediction: object, corr : float =0.6,
                              regionSet : Union[None,str] = None ) -> Union[None,TruncatedGaussians]:
         """ get a sub computer for truncated gaussians
         :param datasetPrediction: DataSetPrediction object (for an upper limit result)
@@ -365,6 +365,25 @@ class SimpleUpperLimitComputer:
                     )
         return ul
 
+    def getUpperLimitOnMu(self, evaluationType  : NllEvalType = observed,
+                          nSigma : int  =0, **kwargs) -> Union[None,float]:
+        """
+        Get the upper limit on mu, using the UL map.
+        The upper limit is simply 1/r-value.
+
+        :param evaluationType: one of: observed, apriori, aposteriori
+        :param nSigma: the upper limit for central value (0), + 1 sigma, - 1 sigma, etc. For error bands.
+        :return: upper limit on mu (float)
+        """
+
+        r = self.getRValue(evaluationType=evaluationType,
+                           nSigma=nSigma, **kwargs)
+
+        if r is None or r == 0.0:
+            return None
+        else:
+            return 1/r
+
     def getRValue(self, evaluationType : NllEvalType = observed,
                   nSigma : int = 0, **kwargs ) -> Union[float,None]:
         """
@@ -420,7 +439,7 @@ class StatsComputer:
     hasLikelihood = True
 
     def __init__ ( self, subComputers : list, allowNegativeSignals : bool = False,
-                   datasetPredictions : list = [], 
+                   datasetPredictions : list = [],
                    dataset : Union[CombinedDataSet,DataSet] = None ):
         """
          Initialise. allowNegativeSignals is true if its true for all
@@ -443,7 +462,7 @@ class StatsComputer:
         # Store the total cross-section for convenience
         for dp in datasetPredictions:
             self.xsection += dp.xsection
-        
+
 
     @staticmethod
     def _combinedSRs(globalInfo, statsModels : dict) -> set:
@@ -495,7 +514,7 @@ class StatsComputer:
         dataType = dataset.getType()
         if dataType not in ['upperLimit', 'efficiencyMap', 'combined']:
             raise SModelSError(f"Unknown data type {dataType} for dataset predictions")
-        
+
         # Fetch a (trivial) statsComputer for upper limit results
         if dataType == 'upperLimit':
             if len(datasetPredictions) != 1:
@@ -570,7 +589,7 @@ class StatsComputer:
 
         if len(computerList) == 0:
             return None
-        
+
         allowNegativeSignals = all([comp.allowNegativeSignals for comp in computerList])
         return cls(subComputers=computerList, allowNegativeSignals=allowNegativeSignals,
                    datasetPredictions=datasetPredictions, dataset=dataset)
@@ -639,18 +658,23 @@ class StatsComputer:
               asimov : Union[None,float] = None, **kwargs  ) -> Union[None,float]:
         """ simple frontend to individual computers """
         msm = self.getMostSensitiveModel()
-        self.transform ( evaluationType )
         kwargs.update ( { "evaluationType": evaluationType, "asimov": asimov } )
         # kwargs = { "evaluationType": evaluationType, "asimov": asimov }
         if msm is None:
             return None
-        ret = msm.nll ( mu, **kwargs)
+        self.transform ( evaluationType )
+        try:
+            ret = msm.nll ( mu, **kwargs)
+        finally:
+            ## never leave the (SL) sub computers with transformed data
+            if evaluationType != observed:
+                self.transform ( observed )
         return ret
 
     def nllsm( self, evaluationType : NllEvalType = observed,
                  return_nll : bool = True ) -> float:
         """likelihood at SM point, same as .def likelihood( ( mu = 0. )"""
-        nllDict = self.computeStatistics(evaluationType, 
+        nllDict = self.computeStatistics(evaluationType,
                                        return_nll = return_nll )
         return nllDict["nllsm"]
 
@@ -736,10 +760,16 @@ class StatsComputer:
             else:
                 return float("nan")
         self.transform ( evaluationType )
-
-        ret = msm.nll_min (
-            evaluationType = evaluationType,
-            allowNegativeSignals = msm.allowNegativeSignals, **kwargs )
+        try:
+            ret = msm.nll_min (
+                evaluationType = evaluationType,
+                allowNegativeSignals = msm.allowNegativeSignals, **kwargs )
+        finally:
+            ## never leave the (SL) sub computers with transformed data,
+            ## e.g. the observed CLs root function and the asimov
+            ## computers are built from the current model
+            if evaluationType != observed:
+                self.transform ( observed )
         if not return_dict and ret is not None:
             return ret["nll_min"]
         else:
@@ -792,7 +822,7 @@ class StatsComputer:
                        prediction. This is exclusively the NN model error,
                        not any other statistical or systematic error.
         """
-        
+
         ulmu = self.getUpperLimitOnMu(
                    evaluationType = evaluationType, nSigma = nSigma, **kwargs )
         if ulmu is None or not limit_on_xsec:
@@ -821,7 +851,7 @@ class StatsComputer:
             return None
         ulmu = msm.getUpperLimitOnMu(
                     evaluationType = evaluationType, nSigma = nSigma, **kwargs )
-        
+
         return ulmu
 
     @lru_cache
@@ -862,7 +892,7 @@ class StatsComputer:
         # For a single prediction, it is the most sensitive one by default
         if len(self.datasetPredictions) <= 1:
             return self.datasetPredictions
-        
+
         msm = self.getMostSensitiveModel()
         if msm is None:
             return self.datasetPredictions
@@ -878,7 +908,7 @@ class StatsComputer:
         mostSensitivePredictions = [dp for dp in self.datasetPredictions if dp.dataset.getID() in srList]
 
         return mostSensitivePredictions
-    
+
     def getTxnames(self) -> list:
         """
         Returns the list of txnames for contributing to the most sensitive model.
@@ -910,5 +940,5 @@ class StatsComputer:
             msm = self.getMostSensitiveModel()
             if msm is not None:
                 self._statsModelName = getattr(msm, "statsModelName", None)
-        
+
         return self._statsModelName

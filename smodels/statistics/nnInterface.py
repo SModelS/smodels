@@ -418,7 +418,8 @@ class NNUpperLimitComputer:
         # if evaluationType != observed:
             obs_v_exp = "exp"
         A = ""
-        if asimov not in [ None ]: #  or evaluationType == aposteriori:
+        if asimov not in [ None ] or evaluationType == aposteriori:
+            ## a posteriori, nll() returns nllA_obs, so minimize that too
             A = "A"
         str_nll = f"nll{A}_{obs_v_exp}_1"
         self.str_nll = str_nll
